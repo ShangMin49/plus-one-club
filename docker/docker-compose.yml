@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: plus-one-club-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-plusoneclub}
+      POSTGRES_USER: ${POSTGRES_USER:-plusone}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-plusone}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-plusone} -d ${POSTGRES_DB:-plusoneclub}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    profiles: ["full"]
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: plus-one-club-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-plusoneclub}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-plusone}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-plusone}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+
+  frontend:
+    profiles: ["full"]
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}
+    container_name: plus-one-club-frontend
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  postgres_data:

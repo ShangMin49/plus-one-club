@@ -24,7 +24,7 @@
 
 - **框架**：Spring Boot 3.4.x（Web、Validation、Data JPA）
 - **語言與建置工具**：Java 21（相容本機 Maven 3.10+）
-- **資料庫**：PostgreSQL 16（透過專案根目錄 `docker-compose.yml` 啟動）
+- **資料庫**：PostgreSQL 16（透過 `docker/docker-compose.yml` 啟動）
 - **測試框架**：JUnit 5 + Mockito（Service 層）+ `MockMvc` / `@WebMvcTest`（Controller 層）+ JaCoCo（涵蓋率門檻 ≥ 75%）
 - **預設埠號**：`http://localhost:8080`
 - **CORS**：開發環境允許 `http://localhost:5173` 存取 `/api/**`

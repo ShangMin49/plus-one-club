@@ -26,7 +26,7 @@
 | 角色 | 允許寫入的目錄 / 檔案 | 職責摘要 |
 | :--- | :--- | :--- |
 | **Coordinator** | `GEMINI.md`, `docs/*`, 根目錄整合 | 拆解任務、維護合約、整合各 Worker 分支並執行最終驗收 |
-| **Backend Worker** | `backend/**`, `docker-compose.yml` | 實作 Spring Boot API、JPA Entity、商業邏輯、PostgreSQL 設定與單元測試 |
+| **Backend Worker** | `backend/**`, `docker/docker-compose.yml` | 實作 Spring Boot API、JPA Entity、商業邏輯、PostgreSQL 與容器化設定與單元測試 |
 | **Frontend Worker** | `frontend/**` | 實作 Vue 3 + Vite + TypeScript + Tailwind CSS 畫面、API 串接與前端測試 |
 | **QA / Verifier** | *唯讀（不可修改業務程式碼）* | 比對實作與 `docs/openapi.yaml` 一致性、執行前後端測試與涵蓋率驗證、回報 Bug 給對應 Worker |
 
