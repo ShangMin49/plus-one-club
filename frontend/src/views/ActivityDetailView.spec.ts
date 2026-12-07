@@ -15,6 +15,8 @@ vi.mock('@/api', async (importOriginal) => {
     confirmRegistration: vi.fn(),
     closeActivity: vi.fn(),
     cancelRegistration: vi.fn(),
+    uploadActivityImages: vi.fn(),
+    deleteActivityImage: vi.fn(),
   }
 })
 
@@ -28,9 +30,22 @@ const mockDetail: ActivityDetail = {
   deadline: '2099-12-10T06:30:00Z',
   status: 'OPEN',
   currentCount: 2,
+  imageCount: 1,
   confirmedCount: 0,
   createdAt: '2026-12-07T14:00:00Z',
   updatedAt: '2026-12-07T14:00:00Z',
+  images: [
+    {
+      id: 'img-1',
+      activityId: 'act-1',
+      originalFilename: '50lan-menu.jpg',
+      contentType: 'image/jpeg',
+      fileSize: 204800,
+      displayOrder: 0,
+      url: '/api/activities/act-1/images/img-1',
+      createdAt: '2026-12-07T14:02:00Z',
+    },
+  ],
   registrations: [
     {
       id: 'reg-1',
@@ -74,8 +89,24 @@ describe('ActivityDetailView 頁面', () => {
 
     expect(api.getActivityDetail).toHaveBeenCalledWith('act-1')
     expect(wrapper.text()).toContain('週五下午茶：五十嵐飲料團')
+    expect(wrapper.text()).toContain('50lan-menu.jpg')
     expect(wrapper.text()).toContain('小華')
     expect(wrapper.text()).toContain('四季春微糖去冰')
+  })
+
+  it('團主模式應可刪除活動圖片並更新畫面', async () => {
+    saveHostCode('act-1', 'H3K8M1')
+    vi.mocked(api.deleteActivityImage).mockResolvedValueOnce(undefined)
+
+    const wrapper = await mountPage()
+    const deleteBtn = wrapper.find('button[aria-label="刪除活動圖片"]')
+    expect(deleteBtn.exists()).toBe(true)
+
+    await deleteBtn.trigger('click')
+    await flushPromises()
+
+    expect(api.deleteActivityImage).toHaveBeenCalledWith('act-1', 'img-1', 'H3K8M1')
+    expect(wrapper.text()).toContain('已刪除圖片「50lan-menu.jpg」')
   })
 
   it('偵測到 localStorage 的 hostCode 時應啟用團主模式並可切換 confirmed', async () => {

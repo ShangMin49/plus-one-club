@@ -21,11 +21,12 @@ public record ActivitySummaryResponse(
         Instant deadline,
         ActivityStatus status,
         int currentCount,
+        int imageCount,
         Instant createdAt,
         Instant updatedAt
 ) {
 
-    public static ActivitySummaryResponse from(Activity activity, int currentCount) {
+    public static ActivitySummaryResponse from(Activity activity, int currentCount, int imageCount) {
         return new ActivitySummaryResponse(
                 activity.getId(),
                 activity.getTitle(),
@@ -36,6 +37,7 @@ public record ActivitySummaryResponse(
                 activity.getDeadline(),
                 activity.getStatus(),
                 currentCount,
+                imageCount,
                 activity.getCreatedAt(),
                 activity.getUpdatedAt()
         );

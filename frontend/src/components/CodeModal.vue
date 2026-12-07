@@ -8,6 +8,7 @@ const props = defineProps<{
   codeLabel: string
   code: string
   confirmText?: string
+  warningMessage?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -59,6 +60,14 @@ async function copyCode(): Promise<void> {
         <p class="text-xs text-slate-500">
           系統已自動將此驗證碼儲存在本機瀏覽器中，建議同步備份以免換裝置後遺失。
         </p>
+      </div>
+
+      <div
+        v-if="warningMessage"
+        class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 leading-relaxed"
+        role="alert"
+      >
+        {{ warningMessage }}
       </div>
 
       <div class="flex justify-end">

@@ -252,6 +252,126 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/activities/{activityId}/images:
+    post:
+      tags: [Activities]
+      summary: 上傳活動多張菜單圖片
+      operationId: uploadActivityImages
+      description: 團主上傳 1 至多張菜單圖片（JPEG/PNG/WebP/GIF，單張 <= 5MB，單一活動總張數 <= 5 張）。需透過 X-Host-Code 驗證。
+      parameters:
+        - $ref: '#/components/parameters/ActivityIdPath'
+        - $ref: '#/components/parameters/HostCodeHeaderRequired'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - files
+              properties:
+                files:
+                  type: array
+                  minItems: 1
+                  maxItems: 5
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '201':
+          description: 圖片上傳成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActivityImage'
+        '400':
+          description: 檔案格式錯誤、空檔（INVALID_IMAGE_FILE）或超過單一活動 5 張上限（IMAGE_LIMIT_EXCEEDED）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 團主管理碼缺失或錯誤（INVALID_AUTH_CODE）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 找不到指定活動（ACTIVITY_NOT_FOUND）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: 單檔或請求超過大小上限（FILE_TOO_LARGE）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/activities/{activityId}/images/{imageId}:
+    get:
+      tags: [Activities]
+      summary: 取得活動圖片內容
+      operationId: getActivityImage
+      description: 串流回傳指定活動圖片二進位資料，設定對應 Content-Type 與 Cache-Control。
+      parameters:
+        - $ref: '#/components/parameters/ActivityIdPath'
+        - $ref: '#/components/parameters/ImageIdPath'
+      responses:
+        '200':
+          description: 成功取得圖片
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: 找不到指定活動或圖片（IMAGE_NOT_FOUND）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      tags: [Activities]
+      summary: 團主刪除活動圖片
+      operationId: deleteActivityImage
+      description: 刪除指定圖片之資料庫紀錄與實體檔案。需透過 X-Host-Code 驗證。
+      parameters:
+        - $ref: '#/components/parameters/ActivityIdPath'
+        - $ref: '#/components/parameters/ImageIdPath'
+        - $ref: '#/components/parameters/HostCodeHeaderRequired'
+      responses:
+        '204':
+          description: 刪除圖片成功
+        '403':
+          description: 團主管理碼缺失或錯誤（INVALID_AUTH_CODE）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 找不到指定活動或圖片（IMAGE_NOT_FOUND）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
 components:
   parameters:
     ActivityIdPath:
@@ -267,6 +387,14 @@ components:
       in: path
       required: true
       description: 報名紀錄 UUID
+      schema:
+        type: string
+        format: uuid
+    ImageIdPath:
+      name: imageId
+      in: path
+      required: true
+      description: 活動圖片 UUID
       schema:
         type: string
         format: uuid
@@ -343,6 +471,7 @@ components:
         - hostName
         - status
         - currentCount
+        - imageCount
         - createdAt
         - updatedAt
       properties:
@@ -372,6 +501,11 @@ components:
           minimum: 0
           description: 目前已報名總數量（所有 registration.quantity 加總）
           example: 5
+        imageCount:
+          type: integer
+          minimum: 0
+          description: 活動附圖總張數
+          example: 2
         createdAt:
           type: string
           format: date-time
@@ -398,6 +532,7 @@ components:
           required:
             - confirmedCount
             - registrations
+            - images
           properties:
             confirmedCount:
               type: integer
@@ -408,6 +543,52 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Registration'
+            images:
+              type: array
+              description: 活動菜單圖片清單（依 displayOrder 升冪排序，不含 storageFilename）
+              items:
+                $ref: '#/components/schemas/ActivityImage'
+
+    ActivityImage:
+      type: object
+      required:
+        - id
+        - activityId
+        - originalFilename
+        - contentType
+        - fileSize
+        - displayOrder
+        - url
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        activityId:
+          type: string
+          format: uuid
+        originalFilename:
+          type: string
+          example: 50lan-menu.jpg
+        contentType:
+          type: string
+          example: image/jpeg
+        fileSize:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 245760
+        displayOrder:
+          type: integer
+          minimum: 0
+          example: 0
+        url:
+          type: string
+          description: 圖片讀取相對 API 路徑
+          example: /api/activities/11111111-1111-1111-1111-111111111111/images/22222222-2222-2222-2222-222222222222
+        createdAt:
+          type: string
+          format: date-time
 
     CreateRegistrationRequest:
       type: object
@@ -489,6 +670,10 @@ components:
         - VALIDATION_ERROR
         - ACTIVITY_NOT_FOUND
         - REGISTRATION_NOT_FOUND
+        - IMAGE_NOT_FOUND
+        - INVALID_IMAGE_FILE
+        - IMAGE_LIMIT_EXCEEDED
+        - FILE_TOO_LARGE
         - ACTIVITY_CLOSED
         - CAPACITY_EXCEEDED
         - INVALID_AUTH_CODE

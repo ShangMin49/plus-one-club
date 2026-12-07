@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: plus-one-club-backend
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 26MB
   datasource:
     url: ${DB_URL:jdbc:h2:file:./data/plusoneclub;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH}
     username: ${DB_USERNAME:sa}
@@ -25,5 +29,6 @@ spring:
       write-dates-as-timestamps: false
 
 app:
+  upload-dir: ${APP_UPLOAD_DIR:./uploads}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}

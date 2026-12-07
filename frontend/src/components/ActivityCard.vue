@@ -39,6 +39,12 @@ const isOpen = computed(() => props.activity.status === 'OPEN')
         >
           已截止
         </span>
+        <span
+          v-if="activity.imageCount > 0"
+          class="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-200"
+        >
+          附 {{ activity.imageCount }} 張菜單圖
+        </span>
       </div>
     </div>
 

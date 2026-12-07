@@ -8,8 +8,10 @@ import com.plusoneclub.dto.ErrorCode;
 import com.plusoneclub.exception.ApiException;
 import com.plusoneclub.model.Activity;
 import com.plusoneclub.model.ActivityCategory;
+import com.plusoneclub.model.ActivityImage;
 import com.plusoneclub.model.ActivityStatus;
 import com.plusoneclub.model.Registration;
+import com.plusoneclub.repository.ActivityImageRepository;
 import com.plusoneclub.repository.ActivityRepository;
 import com.plusoneclub.repository.RegistrationRepository;
 import com.plusoneclub.util.CodeGenerator;
@@ -47,6 +49,9 @@ class ActivityServiceTest {
     private RegistrationRepository registrationRepository;
 
     @Mock
+    private ActivityImageRepository activityImageRepository;
+
+    @Mock
     private CodeGenerator codeGenerator;
 
     private static final Instant FIXED_NOW = Instant.parse("2026-12-07T14:00:00Z");
@@ -56,7 +61,8 @@ class ActivityServiceTest {
     @BeforeEach
     void setUp() {
         Clock fixedClock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
-        activityService = new ActivityService(activityRepository, registrationRepository, codeGenerator, fixedClock);
+        activityService = new ActivityService(
+                activityRepository, registrationRepository, activityImageRepository, codeGenerator, fixedClock);
     }
 
     @Test
@@ -66,12 +72,16 @@ class ActivityServiceTest {
         when(activityRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(a1, a2));
         when(registrationRepository.sumQuantityByActivityIds(List.of(a1.getId(), a2.getId())))
                 .thenReturn(List.<Object[]>of(new Object[]{a1.getId(), 5L}));
+        when(activityImageRepository.countByActivityIds(List.of(a1.getId(), a2.getId())))
+                .thenReturn(List.<Object[]>of(new Object[]{a1.getId(), 2L}));
 
         List<ActivitySummaryResponse> result = activityService.listActivities(null, null);
 
         assertThat(result).hasSize(2);
         assertThat(result.get(0).currentCount()).isEqualTo(5);
+        assertThat(result.get(0).imageCount()).isEqualTo(2);
         assertThat(result.get(1).currentCount()).isEqualTo(0);
+        assertThat(result.get(1).imageCount()).isEqualTo(0);
     }
 
     @Test
@@ -158,13 +168,27 @@ class ActivityServiceTest {
         r2.setCancelCode("BBB222");
         r2.setCreatedAt(FIXED_NOW.plusSeconds(60));
 
+        ActivityImage img = new ActivityImage();
+        img.setId(UUID.randomUUID());
+        img.setActivity(activity);
+        img.setOriginalFilename("menu.jpg");
+        img.setContentType("image/jpeg");
+        img.setFileSize(512L);
+        img.setStorageFilename("safe.jpg");
+        img.setDisplayOrder(0);
+        img.setCreatedAt(FIXED_NOW);
+
         when(activityRepository.findById(activityId)).thenReturn(Optional.of(activity));
         when(registrationRepository.findByActivityIdOrderByCreatedAtAsc(activityId)).thenReturn(List.of(r1, r2));
+        when(activityImageRepository.findByActivityIdOrderByDisplayOrderAscCreatedAtAsc(activityId))
+                .thenReturn(List.of(img));
 
         ActivityDetailResponse detail = activityService.getActivityDetail(activityId);
 
         assertThat(detail.currentCount()).isEqualTo(5);
         assertThat(detail.confirmedCount()).isEqualTo(2);
+        assertThat(detail.imageCount()).isEqualTo(1);
+        assertThat(detail.images()).hasSize(1);
         assertThat(detail.registrations()).hasSize(2);
         assertThat(detail.registrations().get(0).participantName()).isEqualTo("小華");
     }

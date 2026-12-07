@@ -21,6 +21,7 @@ public record ActivityCreatedResponse(
         Instant deadline,
         ActivityStatus status,
         int currentCount,
+        int imageCount,
         Instant createdAt,
         Instant updatedAt,
         String hostCode
@@ -36,6 +37,7 @@ public record ActivityCreatedResponse(
                 activity.getMaxCapacity(),
                 activity.getDeadline(),
                 activity.getStatus(),
+                0,
                 0,
                 activity.getCreatedAt(),
                 activity.getUpdatedAt(),

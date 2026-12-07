@@ -8,6 +8,15 @@ export function getApiBaseUrl(): string {
   return base.replace(/\/+$/, '')
 }
 
+export function getImageFullUrl(url: string): string {
+  const trimmed = url.trim()
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed
+  }
+  const normalizedPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`
+  return `${getApiBaseUrl()}${normalizedPath}`
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly code?: ErrorCode
@@ -59,7 +68,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     Accept: 'application/json',
   }
 
-  if (body !== undefined) {
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
+  if (body !== undefined && !isFormData) {
     requestHeaders['Content-Type'] = 'application/json'
   }
 
@@ -69,10 +79,13 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     }
   }
 
+  const requestBody: BodyInit | undefined =
+    body === undefined ? undefined : isFormData ? body : JSON.stringify(body)
+
   const response = await fetch(url.toString(), {
     method,
     headers: requestHeaders,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: requestBody,
   })
 
   if (!response.ok) {
