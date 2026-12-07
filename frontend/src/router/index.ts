@@ -2,12 +2,18 @@ import { createRouter, createWebHistory } from 'vue-router'
 import ActivityDetailView from '@/views/ActivityDetailView.vue'
 import ActivityListView from '@/views/ActivityListView.vue'
 import CreateActivityView from '@/views/CreateActivityView.vue'
+import TemplatesView from '@/views/TemplatesView.vue'
 
 export const routes = [
   {
     path: '/',
     name: 'activity-list',
     component: ActivityListView,
+  },
+  {
+    path: '/templates',
+    name: 'templates',
+    component: TemplatesView,
   },
   {
     path: '/create',

@@ -26,16 +26,29 @@ class MemoryStorage implements Storage {
   }
 }
 
-const memoryStorage = new MemoryStorage()
+const memoryLocalStorage = new MemoryStorage()
+const memorySessionStorage = new MemoryStorage()
 
 Object.defineProperty(window, 'localStorage', {
-  value: memoryStorage,
+  value: memoryLocalStorage,
   writable: true,
   configurable: true,
 })
 
 Object.defineProperty(globalThis, 'localStorage', {
-  value: memoryStorage,
+  value: memoryLocalStorage,
+  writable: true,
+  configurable: true,
+})
+
+Object.defineProperty(window, 'sessionStorage', {
+  value: memorySessionStorage,
+  writable: true,
+  configurable: true,
+})
+
+Object.defineProperty(globalThis, 'sessionStorage', {
+  value: memorySessionStorage,
   writable: true,
   configurable: true,
 })

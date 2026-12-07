@@ -22,12 +22,13 @@ public record ActivityCreatedResponse(
         ActivityStatus status,
         int currentCount,
         int imageCount,
+        UUID templateId,
         Instant createdAt,
         Instant updatedAt,
         String hostCode
 ) {
 
-    public static ActivityCreatedResponse from(Activity activity) {
+    public static ActivityCreatedResponse from(Activity activity, int imageCount) {
         return new ActivityCreatedResponse(
                 activity.getId(),
                 activity.getTitle(),
@@ -38,7 +39,8 @@ public record ActivityCreatedResponse(
                 activity.getDeadline(),
                 activity.getStatus(),
                 0,
-                0,
+                imageCount,
+                activity.getTemplateId(),
                 activity.getCreatedAt(),
                 activity.getUpdatedAt(),
                 activity.getHostCode()

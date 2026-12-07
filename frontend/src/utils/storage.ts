@@ -1,9 +1,12 @@
 /**
- * 本機儲存工具：管理團主管理碼（hostCode）與報名取消碼（cancelCode）
+ * 本機儲存工具：管理團主管理碼（hostCode）、報名取消碼（cancelCode）、
+ * 範本管理碼（manageCode）與管理員驗證碼（adminCode，存於 sessionStorage）
  */
 
 const HOST_CODES_KEY = 'plus_one_club_host_codes'
 const CANCEL_CODES_KEY = 'plus_one_club_cancel_codes'
+const TEMPLATE_CODES_KEY = 'plus_one_club_template_codes'
+const ADMIN_CODE_SESSION_KEY = 'plus_one_club_admin_code'
 
 function readCodeMap(storageKey: string): Record<string, string> {
   try {
@@ -82,5 +85,61 @@ export function removeCancelCode(registrationId: string): void {
   if (registrationId in map) {
     delete map[registrationId]
     writeCodeMap(CANCEL_CODES_KEY, map)
+  }
+}
+
+export function saveTemplateManageCode(templateId: string, manageCode: string): void {
+  const normalized = manageCode.trim().toUpperCase()
+  if (!templateId || !normalized) {
+    return
+  }
+  const map = readCodeMap(TEMPLATE_CODES_KEY)
+  map[templateId] = normalized
+  writeCodeMap(TEMPLATE_CODES_KEY, map)
+}
+
+export function getTemplateManageCode(templateId: string): string | null {
+  const map = readCodeMap(TEMPLATE_CODES_KEY)
+  return map[templateId] ?? null
+}
+
+export function getAllTemplateManageCodes(): Record<string, string> {
+  return readCodeMap(TEMPLATE_CODES_KEY)
+}
+
+export function removeTemplateManageCode(templateId: string): void {
+  const map = readCodeMap(TEMPLATE_CODES_KEY)
+  if (templateId in map) {
+    delete map[templateId]
+    writeCodeMap(TEMPLATE_CODES_KEY, map)
+  }
+}
+
+export function saveAdminCode(adminCode: string): void {
+  const trimmed = adminCode.trim()
+  if (!trimmed) {
+    return
+  }
+  try {
+    window.sessionStorage.setItem(ADMIN_CODE_SESSION_KEY, trimmed)
+  } catch {
+    // 忽略無痕模式例外
+  }
+}
+
+export function getAdminCode(): string | null {
+  try {
+    const raw = window.sessionStorage.getItem(ADMIN_CODE_SESSION_KEY)
+    return raw && raw.trim() !== '' ? raw.trim() : null
+  } catch {
+    return null
+  }
+}
+
+export function removeAdminCode(): void {
+  try {
+    window.sessionStorage.removeItem(ADMIN_CODE_SESSION_KEY)
+  } catch {
+    // 忽略無痕模式例外
   }
 }
