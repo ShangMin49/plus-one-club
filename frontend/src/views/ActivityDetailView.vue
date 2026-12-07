@@ -1,0 +1,422 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import {
+  cancelRegistration,
+  closeActivity,
+  confirmRegistration,
+  createRegistration,
+  getActivityDetail,
+  getErrorMessage,
+} from '@/api'
+import CategoryBadge from '@/components/CategoryBadge.vue'
+import CodeModal from '@/components/CodeModal.vue'
+import HostPanel from '@/components/HostPanel.vue'
+import ProgressBar from '@/components/ProgressBar.vue'
+import RegistrationForm from '@/components/RegistrationForm.vue'
+import RegistrationList from '@/components/RegistrationList.vue'
+import type { ActivityDetail, CreateRegistrationRequest, Registration } from '@/types/api'
+import { formatDateTime, getStatusLabel, isDeadlinePassed } from '@/utils/format'
+import {
+  getAllCancelCodes,
+  getHostCode,
+  removeCancelCode,
+  removeHostCode,
+  saveCancelCode,
+  saveHostCode,
+} from '@/utils/storage'
+
+const route = useRoute()
+const activityId = computed(() => String(route.params.id ?? ''))
+
+const activity = ref<ActivityDetail | null>(null)
+const loading = ref(false)
+const loadError = ref<string | null>(null)
+
+const hostCode = ref<string | null>(null)
+const savedCancelCodes = ref<Record<string, string>>({})
+
+const registrationFormRef = ref<InstanceType<typeof RegistrationForm> | null>(null)
+const registering = ref(false)
+const registerError = ref<string | null>(null)
+
+const actionError = ref<string | null>(null)
+const actionSuccess = ref<string | null>(null)
+const busyRegistrationId = ref<string | null>(null)
+const closingActivity = ref(false)
+
+const showCancelCodeModal = ref(false)
+const latestCancelCode = ref('')
+
+const isExpired = computed(() => isDeadlinePassed(activity.value?.deadline))
+
+const remainingCapacity = computed<number | null>(() => {
+  if (!activity.value || activity.value.maxCapacity === null || activity.value.maxCapacity === undefined) {
+    return null
+  }
+  return Math.max(0, activity.value.maxCapacity - activity.value.currentCount)
+})
+
+const isRegistrationDisabled = computed(() => {
+  if (!activity.value) {
+    return true
+  }
+  if (activity.value.status === 'CLOSED') {
+    return true
+  }
+  if (isExpired.value) {
+    return true
+  }
+  if (remainingCapacity.value !== null && remainingCapacity.value <= 0) {
+    return true
+  }
+  return false
+})
+
+const registrationDisabledReason = computed(() => {
+  if (!activity.value) {
+    return '載入中...'
+  }
+  if (activity.value.status === 'CLOSED') {
+    return '團主已關閉此活動，無法再新增 +1 報名。'
+  }
+  if (isExpired.value) {
+    return '已超過報名截止時間，無法再新增 +1 報名。'
+  }
+  if (remainingCapacity.value !== null && remainingCapacity.value <= 0) {
+    return '此活動已額滿，目前無剩餘名額。'
+  }
+  return undefined
+})
+
+function syncLocalCodes(): void {
+  hostCode.value = getHostCode(activityId.value)
+  savedCancelCodes.value = getAllCancelCodes()
+}
+
+function clearFeedback(): void {
+  actionError.value = null
+  actionSuccess.value = null
+}
+
+async function fetchDetail(): Promise<void> {
+  if (!activityId.value) {
+    return
+  }
+  loading.value = true
+  loadError.value = null
+  try {
+    activity.value = await getActivityDetail(activityId.value)
+  } catch (error) {
+    loadError.value = getErrorMessage(error, '找不到此活動或載入失敗')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function handleRegister(payload: CreateRegistrationRequest): Promise<void> {
+  if (!activity.value) {
+    return
+  }
+  registering.value = true
+  registerError.value = null
+  clearFeedback()
+  try {
+    const created = await createRegistration(activity.value.id, payload)
+    saveCancelCode(created.id, created.cancelCode)
+    savedCancelCodes.value = getAllCancelCodes()
+    latestCancelCode.value = created.cancelCode
+    showCancelCodeModal.value = true
+    registrationFormRef.value?.resetForm()
+    await fetchDetail()
+  } catch (error) {
+    registerError.value = getErrorMessage(error, '報名失敗，請稍後再試')
+  } finally {
+    registering.value = false
+  }
+}
+
+function handleApplyHostCode(code: string): void {
+  clearFeedback()
+  saveHostCode(activityId.value, code)
+  hostCode.value = code
+  actionSuccess.value = '已載入團主管理碼，現在可進行名單確認與活動管理。'
+}
+
+function handleClearHostCode(): void {
+  clearFeedback()
+  removeHostCode(activityId.value)
+  hostCode.value = null
+  actionSuccess.value = '已離開團主管理模式。'
+}
+
+async function handleToggleConfirm(registration: Registration): Promise<void> {
+  if (!activity.value || !hostCode.value) {
+    return
+  }
+  clearFeedback()
+  busyRegistrationId.value = registration.id
+  try {
+    const updated = await confirmRegistration(
+      activity.value.id,
+      registration.id,
+      { confirmed: !registration.confirmed },
+      hostCode.value,
+    )
+    const targetIndex = activity.value.registrations.findIndex((item) => item.id === updated.id)
+    if (targetIndex !== -1) {
+      activity.value.registrations[targetIndex] = updated
+      activity.value.confirmedCount = activity.value.registrations
+        .filter((item) => item.confirmed)
+        .reduce((sum, item) => sum + item.quantity, 0)
+    }
+    actionSuccess.value = `已將「${updated.participantName}」更新為${updated.confirmed ? '已確認' : '未確認'}。`
+  } catch (error) {
+    actionError.value = getErrorMessage(error, '更新確認狀態失敗，請檢查團主管理碼是否正確')
+  } finally {
+    busyRegistrationId.value = null
+  }
+}
+
+async function executeCancel(
+  registration: Registration,
+  auth: { cancelCode?: string; hostCode?: string },
+): Promise<void> {
+  if (!activity.value) {
+    return
+  }
+  clearFeedback()
+  busyRegistrationId.value = registration.id
+  try {
+    await cancelRegistration(activity.value.id, registration.id, auth)
+    if (auth.cancelCode) {
+      removeCancelCode(registration.id)
+      savedCancelCodes.value = getAllCancelCodes()
+    }
+    actionSuccess.value = `已取消「${registration.participantName}」的 +${registration.quantity} 報名。`
+    await fetchDetail()
+  } catch (error) {
+    actionError.value = getErrorMessage(error, '取消報名失敗，請確認驗證碼是否正確')
+  } finally {
+    busyRegistrationId.value = null
+  }
+}
+
+async function handleCancelBySavedCode(registration: Registration): Promise<void> {
+  const code = savedCancelCodes.value[registration.id]
+  if (!code) {
+    return
+  }
+  await executeCancel(registration, { cancelCode: code })
+}
+
+async function handleCancelByManualCode(
+  registration: Registration,
+  cancelCode: string,
+): Promise<void> {
+  await executeCancel(registration, { cancelCode })
+}
+
+async function handleRemoveByHost(registration: Registration): Promise<void> {
+  if (!hostCode.value) {
+    return
+  }
+  await executeCancel(registration, { hostCode: hostCode.value })
+}
+
+async function handleCloseActivity(): Promise<void> {
+  if (!activity.value || !hostCode.value) {
+    return
+  }
+  clearFeedback()
+  closingActivity.value = true
+  try {
+    const updatedSummary = await closeActivity(activity.value.id, hostCode.value)
+    activity.value = {
+      ...activity.value,
+      ...updatedSummary,
+    }
+    actionSuccess.value = '活動已成功關閉，將不再接受新報名。'
+  } catch (error) {
+    actionError.value = getErrorMessage(error, '關閉活動失敗，請確認團主管理碼是否正確')
+  } finally {
+    closingActivity.value = false
+  }
+}
+
+watch(activityId, () => {
+  syncLocalCodes()
+  void fetchDetail()
+})
+
+onMounted(() => {
+  syncLocalCodes()
+  void fetchDetail()
+})
+</script>
+
+<template>
+  <div class="space-y-6">
+    <div>
+      <RouterLink
+        to="/"
+        class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600"
+      >
+        ← 返回活動大廳
+      </RouterLink>
+    </div>
+
+    <!-- 載入中 -->
+    <div
+      v-if="loading && !activity"
+      class="rounded-2xl border border-slate-200 bg-white p-6 animate-pulse space-y-4"
+    >
+      <div class="h-6 w-28 rounded-full bg-slate-200" />
+      <div class="h-8 w-2/3 rounded bg-slate-200" />
+      <div class="h-4 w-full rounded bg-slate-100" />
+      <div class="h-3 w-full rounded-full bg-slate-200" />
+    </div>
+
+    <!-- 載入錯誤 -->
+    <div
+      v-else-if="loadError"
+      class="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center space-y-3"
+      role="alert"
+    >
+      <p class="text-base font-semibold text-rose-800">{{ loadError }}</p>
+      <RouterLink
+        to="/"
+        class="inline-flex rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+      >
+        回到活動大廳
+      </RouterLink>
+    </div>
+
+    <!-- 活動主內容 -->
+    <template v-else-if="activity">
+      <!-- 活動資訊與進度統計 -->
+      <section class="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs space-y-5">
+        <div class="flex flex-wrap items-center gap-2">
+          <CategoryBadge :category="activity.category" />
+          <span
+            class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
+            :class="
+              activity.status === 'OPEN'
+                ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200'
+                : 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200'
+            "
+          >
+            {{ getStatusLabel(activity.status) }}
+          </span>
+          <span
+            v-if="activity.status === 'OPEN' && isExpired"
+            class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-200"
+          >
+            已逾截止時間
+          </span>
+        </div>
+
+        <div class="space-y-2">
+          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+            {{ activity.title }}
+          </h1>
+          <p
+            v-if="activity.description"
+            class="text-sm sm:text-base text-slate-600 whitespace-pre-line leading-relaxed"
+          >
+            {{ activity.description }}
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+            <p class="text-xs text-slate-500">目前已報名總數</p>
+            <p class="mt-1 text-2xl font-bold text-slate-900">
+              {{ activity.currentCount }}
+              <span class="text-xs font-normal text-slate-500">
+                / {{ activity.maxCapacity ?? '無上限' }}
+              </span>
+            </p>
+          </div>
+          <div class="rounded-xl bg-emerald-50/70 border border-emerald-200 p-3.5">
+            <p class="text-xs text-emerald-700">團主已確認數</p>
+            <p class="mt-1 text-2xl font-bold text-emerald-800">
+              {{ activity.confirmedCount }}
+            </p>
+          </div>
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+            <p class="text-xs text-slate-500">團主 / 截止時間</p>
+            <p class="mt-1 text-sm font-semibold text-slate-900">{{ activity.hostName }}</p>
+            <p class="text-xs text-slate-500">{{ formatDateTime(activity.deadline) }}</p>
+          </div>
+        </div>
+
+        <ProgressBar
+          :current-count="activity.currentCount"
+          :max-capacity="activity.maxCapacity"
+          :confirmed-count="activity.confirmedCount"
+        />
+      </section>
+
+      <!-- 操作回饋訊息 -->
+      <div
+        v-if="actionError"
+        class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+        role="alert"
+      >
+        {{ actionError }}
+      </div>
+      <div
+        v-if="actionSuccess"
+        class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+        role="status"
+      >
+        {{ actionSuccess }}
+      </div>
+
+      <!-- +1 報名表單 -->
+      <RegistrationForm
+        ref="registrationFormRef"
+        :disabled="isRegistrationDisabled"
+        :disabled-reason="registrationDisabledReason"
+        :submitting="registering"
+        :error-message="registerError"
+        :remaining-capacity="remainingCapacity"
+        @submit="handleRegister"
+      />
+
+      <!-- 團主管理面板 -->
+      <HostPanel
+        :host-code="hostCode"
+        :activity-status="activity.status"
+        :closing="closingActivity"
+        @apply-host-code="handleApplyHostCode"
+        @clear-host-code="handleClearHostCode"
+        @close-activity="handleCloseActivity"
+      />
+
+      <!-- 跟團名單列表 -->
+      <RegistrationList
+        :registrations="activity.registrations"
+        :activity-status="activity.status"
+        :is-host-mode="Boolean(hostCode)"
+        :saved-cancel-codes="savedCancelCodes"
+        :busy-registration-id="busyRegistrationId"
+        @toggle-confirm="handleToggleConfirm"
+        @cancel-by-saved-code="handleCancelBySavedCode"
+        @cancel-by-manual-code="handleCancelByManualCode"
+        @remove-by-host="handleRemoveByHost"
+      />
+    </template>
+
+    <CodeModal
+      :open="showCancelCodeModal"
+      title="+1 報名成功！請保存您的取消碼"
+      description="若活動尚未結束且您需要取消報名，可使用此取消碼自行取消。"
+      code-label="一次性取消碼（Cancel Code）"
+      :code="latestCancelCode"
+      confirm-text="完成"
+      @close="showCancelCodeModal = false"
+    />
+  </div>
+</template>
