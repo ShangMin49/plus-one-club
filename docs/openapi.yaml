@@ -1,0 +1,530 @@
+openapi: 3.0.3
+info:
+  title: Plus One Club API
+  version: 1.0.0
+  description: |
+    Plus One Club (+1 揪團俱樂部) 前後端 API 共同合約。
+    本文件為 API 實作與驗證的唯一標準（Single Source of Truth）。
+
+servers:
+  - url: http://localhost:8080
+    description: 本地開發伺服器 (Spring Boot)
+
+tags:
+  - name: Activities
+    description: 活動（開團、列表、詳情、關閉）
+  - name: Registrations
+    description: 跟團報名（+1、取消、團主確認名單）
+
+paths:
+  /api/activities:
+    get:
+      tags: [Activities]
+      summary: 取得活動列表
+      operationId: listActivities
+      description: 依建立時間降冪排序回傳活動列表，支援依狀態與分類篩選。嚴禁回傳 hostCode。
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: 篩選活動狀態
+          schema:
+            $ref: '#/components/schemas/ActivityStatus'
+        - name: category
+          in: query
+          required: false
+          description: 篩選活動分類
+          schema:
+            $ref: '#/components/schemas/ActivityCategory'
+      responses:
+        '200':
+          description: 成功取得活動列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActivitySummary'
+
+    post:
+      tags: [Activities]
+      summary: 建立新活動（開團）
+      operationId: createActivity
+      description: 建立活動並回傳一次性團主管理碼 hostCode。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateActivityRequest'
+      responses:
+        '201':
+          description: 活動建立成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityCreatedResponse'
+        '400':
+          description: 請求參數驗證失敗
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/activities/{activityId}:
+    get:
+      tags: [Activities]
+      summary: 取得活動詳情與跟團名單
+      operationId: getActivityDetail
+      description: 取得單一活動完整資訊、統計數量與所有報名紀錄（依報名時間升冪排序）。嚴禁回傳 hostCode 與 cancelCode。
+      parameters:
+        - $ref: '#/components/parameters/ActivityIdPath'
+      responses:
+        '200':
+          description: 成功取得活動詳情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityDetail'
+        '404':
+          description: 找不到指定活動
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/activities/{activityId}/close:
+    patch:
+      tags: [Activities]
+      summary: 團主關閉活動
+      operationId: closeActivity
+      description: 將活動狀態設為 CLOSED（冪等操作）。需透過 X-Host-Code 驗證團主身分。
+      parameters:
+        - $ref: '#/components/parameters/ActivityIdPath'
+        - $ref: '#/components/parameters/HostCodeHeaderRequired'
+      responses:
+        '200':
+          description: 活動已關閉
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivitySummary'
+        '403':
+          description: 團主管理碼缺失或錯誤
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 找不到指定活動
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/activities/{activityId}/registrations:
+    post:
+      tags: [Registrations]
+      summary: 報名 +1
+      operationId: createRegistration
+      description: 新增一筆跟團報名並回傳一次性取消碼 cancelCode。若活動已關閉、已逾截止時間或超過名額上限則回傳 409。
+      parameters:
+        - $ref: '#/components/parameters/ActivityIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRegistrationRequest'
+      responses:
+        '201':
+          description: 報名成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationCreatedResponse'
+        '400':
+          description: 請求參數驗證失敗（例如 quantity < 1）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 找不到指定活動
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 活動已關閉、已截止（ACTIVITY_CLOSED）或名額已滿（CAPACITY_EXCEEDED）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/activities/{activityId}/registrations/{registrationId}:
+    delete:
+      tags: [Registrations]
+      summary: 取消 +1 報名
+      operationId: cancelRegistration
+      description: |
+        刪除一筆報名紀錄。
+        - 參加者需在 Header 帶入 X-Cancel-Code（僅限活動 OPEN 時可自行取消）。
+        - 團主可在 Header 帶入 X-Host-Code（無論活動 OPEN 或 CLOSED 皆可移除）。
+      parameters:
+        - $ref: '#/components/parameters/ActivityIdPath'
+        - $ref: '#/components/parameters/RegistrationIdPath'
+        - name: X-Cancel-Code
+          in: header
+          required: false
+          description: 報名成功時取得的 6 碼取消碼
+          schema:
+            type: string
+            example: A7B9C2
+        - name: X-Host-Code
+          in: header
+          required: false
+          description: 開團時取得的 6 碼團主管理碼
+          schema:
+            type: string
+            example: H3K8M1
+      responses:
+        '204':
+          description: 取消報名成功（無回傳內容）
+        '403':
+          description: 驗證碼缺失或錯誤（INVALID_AUTH_CODE）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 找不到指定活動或報名紀錄
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 活動已關閉，一般參加者不可自行取消（ACTIVITY_CLOSED）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/activities/{activityId}/registrations/{registrationId}/confirm:
+    patch:
+      tags: [Registrations]
+      summary: 團主確認或取消確認單筆跟團紀錄
+      operationId: confirmRegistration
+      description: 團主逐筆切換報名紀錄的 confirmed 狀態（如核對收款或餐點）。活動關閉後仍可操作。
+      parameters:
+        - $ref: '#/components/parameters/ActivityIdPath'
+        - $ref: '#/components/parameters/RegistrationIdPath'
+        - $ref: '#/components/parameters/HostCodeHeaderRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmRegistrationRequest'
+      responses:
+        '200':
+          description: 更新確認狀態成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registration'
+        '400':
+          description: 請求參數驗證失敗
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 團主管理碼缺失或錯誤（INVALID_AUTH_CODE）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 找不到指定活動或報名紀錄
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  parameters:
+    ActivityIdPath:
+      name: activityId
+      in: path
+      required: true
+      description: 活動 UUID
+      schema:
+        type: string
+        format: uuid
+    RegistrationIdPath:
+      name: registrationId
+      in: path
+      required: true
+      description: 報名紀錄 UUID
+      schema:
+        type: string
+        format: uuid
+    HostCodeHeaderRequired:
+      name: X-Host-Code
+      in: header
+      required: true
+      description: 團主管理碼
+      schema:
+        type: string
+        example: H3K8M1
+
+  schemas:
+    ActivityCategory:
+      type: string
+      enum:
+        - DINING
+        - BADMINTON
+        - GROUP_BUY
+        - DRINKS
+        - OTHER
+      example: DRINKS
+
+    ActivityStatus:
+      type: string
+      enum:
+        - OPEN
+        - CLOSED
+      example: OPEN
+
+    CreateActivityRequest:
+      type: object
+      required:
+        - title
+        - category
+        - hostName
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: 週五下午茶：五十嵐飲料團
+        category:
+          $ref: '#/components/schemas/ActivityCategory'
+        description:
+          type: string
+          nullable: true
+          maxLength: 1000
+          example: 14:30 結單，請備註甜度冰塊！
+        hostName:
+          type: string
+          minLength: 1
+          maxLength: 50
+          example: 小明
+        maxCapacity:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: 名額或份數上限，null 表示無上限
+          example: 20
+        deadline:
+          type: string
+          format: date-time
+          nullable: true
+          description: ISO-8601 UTC 截止時間
+          example: '2026-12-10T06:30:00Z'
+
+    ActivitySummary:
+      type: object
+      required:
+        - id
+        - title
+        - category
+        - hostName
+        - status
+        - currentCount
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        category:
+          $ref: '#/components/schemas/ActivityCategory'
+        description:
+          type: string
+          nullable: true
+        hostName:
+          type: string
+        maxCapacity:
+          type: integer
+          nullable: true
+        deadline:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: '#/components/schemas/ActivityStatus'
+        currentCount:
+          type: integer
+          minimum: 0
+          description: 目前已報名總數量（所有 registration.quantity 加總）
+          example: 5
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ActivityCreatedResponse:
+      allOf:
+        - $ref: '#/components/schemas/ActivitySummary'
+        - type: object
+          required:
+            - hostCode
+          properties:
+            hostCode:
+              type: string
+              description: 系統產生的一次性團主管理碼（6 碼大寫英數）
+              example: H3K8M1
+
+    ActivityDetail:
+      allOf:
+        - $ref: '#/components/schemas/ActivitySummary'
+        - type: object
+          required:
+            - confirmedCount
+            - registrations
+          properties:
+            confirmedCount:
+              type: integer
+              minimum: 0
+              description: 團主已確認的總數量（confirmed = true 的 quantity 加總）
+              example: 3
+            registrations:
+              type: array
+              items:
+                $ref: '#/components/schemas/Registration'
+
+    CreateRegistrationRequest:
+      type: object
+      required:
+        - participantName
+        - quantity
+      properties:
+        participantName:
+          type: string
+          minLength: 1
+          maxLength: 50
+          example: 小華
+        quantity:
+          type: integer
+          minimum: 1
+          default: 1
+          example: 1
+        note:
+          type: string
+          nullable: true
+          maxLength: 255
+          example: 四季春珍波椰 微糖去冰
+
+    Registration:
+      type: object
+      required:
+        - id
+        - activityId
+        - participantName
+        - quantity
+        - confirmed
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        activityId:
+          type: string
+          format: uuid
+        participantName:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+        note:
+          type: string
+          nullable: true
+        confirmed:
+          type: boolean
+          example: false
+        createdAt:
+          type: string
+          format: date-time
+
+    RegistrationCreatedResponse:
+      allOf:
+        - $ref: '#/components/schemas/Registration'
+        - type: object
+          required:
+            - cancelCode
+          properties:
+            cancelCode:
+              type: string
+              description: 系統產生的一次性取消碼（6 碼大寫英數）
+              example: A7B9C2
+
+    ConfirmRegistrationRequest:
+      type: object
+      required:
+        - confirmed
+      properties:
+        confirmed:
+          type: boolean
+          example: true
+
+    ErrorCode:
+      type: string
+      enum:
+        - VALIDATION_ERROR
+        - ACTIVITY_NOT_FOUND
+        - REGISTRATION_NOT_FOUND
+        - ACTIVITY_CLOSED
+        - CAPACITY_EXCEEDED
+        - INVALID_AUTH_CODE
+        - INTERNAL_ERROR
+
+    FieldError:
+      type: object
+      required:
+        - field
+        - message
+      properties:
+        field:
+          type: string
+          example: quantity
+        message:
+          type: string
+          example: must be greater than or equal to 1
+
+    ErrorResponse:
+      type: object
+      required:
+        - code
+        - message
+        - timestamp
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        message:
+          type: string
+          example: 活動名額已滿，無法報名
+        timestamp:
+          type: string
+          format: date-time
+          example: '2026-12-07T14:00:00Z'
+        fieldErrors:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/FieldError'

@@ -1,0 +1,23 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+
+# Backend (Java / Maven)
+backend/target/
+*.log
+logs/
+
+# Frontend (Node / Vue / Vite)
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+.env
+.env.local
+.env.*.local
+
+# Test & Coverage Reports
+jacoco.exec
