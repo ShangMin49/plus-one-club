@@ -22,6 +22,7 @@ public record ActivitySummaryResponse(
         ActivityStatus status,
         int currentCount,
         int imageCount,
+        UUID templateId,
         Instant createdAt,
         Instant updatedAt
 ) {
@@ -38,6 +39,7 @@ public record ActivitySummaryResponse(
                 activity.getStatus(),
                 currentCount,
                 imageCount,
+                activity.getTemplateId(),
                 activity.getCreatedAt(),
                 activity.getUpdatedAt()
         );

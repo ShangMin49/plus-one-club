@@ -15,6 +15,8 @@ tags:
     description: 活動（開團、列表、詳情、關閉）
   - name: Registrations
     description: 跟團報名（+1、取消、團主確認名單）
+  - name: Templates
+    description: 團購範本（設定查詢、範本 CRUD、範本菜單圖片）
 
 paths:
   /api/activities:
@@ -66,6 +68,18 @@ paths:
                 $ref: '#/components/schemas/ActivityCreatedResponse'
         '400':
           description: 請求參數驗證失敗
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 指定的 templateId 不存在（TEMPLATE_NOT_FOUND）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 同範本已有進行中活動且未指定 forceCreate=true（DUPLICATE_OPEN_ACTIVITY）
           content:
             application/json:
               schema:
@@ -372,6 +386,283 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/templates/config:
+    get:
+      tags: [Templates]
+      summary: 取得範本建立權限模式設定
+      operationId: getTemplateConfig
+      responses:
+        '200':
+          description: 成功取得設定
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateConfigResponse'
+
+  /api/templates:
+    get:
+      tags: [Templates]
+      summary: 取得團購範本列表
+      operationId: listTemplates
+      description: 依建立時間降冪排序回傳團購範本（含菜單圖片與即時 activeActivityId）。嚴禁外洩 manageCode。
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ActivityCategory'
+      responses:
+        '200':
+          description: 成功取得範本列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActivityTemplate'
+
+    post:
+      tags: [Templates]
+      summary: 建立團購範本
+      operationId: createTemplate
+      description: |
+        - ADMIN_ONLY 模式：必須於 Header 帶入正確 X-Admin-Code，否則回 403（INVALID_ADMIN_CODE）。
+        - OPEN 模式：無需 X-Admin-Code，所有人皆可建立並回傳一次性 manageCode。
+      parameters:
+        - $ref: '#/components/parameters/AdminCodeHeaderOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTemplateRequest'
+      responses:
+        '201':
+          description: 範本建立成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityTemplateCreatedResponse'
+        '400':
+          description: 請求參數驗證失敗
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 管理員驗證碼缺失或錯誤（INVALID_ADMIN_CODE）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/templates/{templateId}:
+    get:
+      tags: [Templates]
+      summary: 取得單一團購範本詳情
+      operationId: getTemplate
+      parameters:
+        - $ref: '#/components/parameters/TemplateIdPath'
+      responses:
+        '200':
+          description: 成功取得範本詳情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityTemplate'
+        '404':
+          description: 找不到指定範本（TEMPLATE_NOT_FOUND）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    put:
+      tags: [Templates]
+      summary: 更新團購範本
+      operationId: updateTemplate
+      description: ADMIN_ONLY 模式需 X-Admin-Code；OPEN 模式可帶 X-Template-Code 或 X-Admin-Code。
+      parameters:
+        - $ref: '#/components/parameters/TemplateIdPath'
+        - $ref: '#/components/parameters/AdminCodeHeaderOptional'
+        - $ref: '#/components/parameters/TemplateCodeHeaderOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTemplateRequest'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityTemplate'
+        '400':
+          description: 請求參數驗證失敗
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 權限驗證失敗（INVALID_ADMIN_CODE 或 INVALID_AUTH_CODE）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 找不到指定範本（TEMPLATE_NOT_FOUND）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      tags: [Templates]
+      summary: 刪除團購範本
+      operationId: deleteTemplate
+      description: 刪除範本與其範本圖片實體檔（既有活動保留，templateId 設為 null）。
+      parameters:
+        - $ref: '#/components/parameters/TemplateIdPath'
+        - $ref: '#/components/parameters/AdminCodeHeaderOptional'
+        - $ref: '#/components/parameters/TemplateCodeHeaderOptional'
+      responses:
+        '204':
+          description: 刪除成功
+        '403':
+          description: 權限驗證失敗（INVALID_ADMIN_CODE 或 INVALID_AUTH_CODE）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 找不到指定範本（TEMPLATE_NOT_FOUND）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/templates/{templateId}/images:
+    post:
+      tags: [Templates]
+      summary: 上傳範本預設菜單圖片
+      operationId: uploadTemplateImages
+      description: 上傳 1 至多張菜單圖片（JPEG/PNG/WebP/GIF，單張 <= 5MB，單一範本上限 5 張）。ADMIN_ONLY 需 X-Admin-Code；OPEN 可帶 X-Template-Code 或 X-Admin-Code。
+      parameters:
+        - $ref: '#/components/parameters/TemplateIdPath'
+        - $ref: '#/components/parameters/AdminCodeHeaderOptional'
+        - $ref: '#/components/parameters/TemplateCodeHeaderOptional'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - files
+              properties:
+                files:
+                  type: array
+                  minItems: 1
+                  maxItems: 5
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '201':
+          description: 上傳成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TemplateImage'
+        '400':
+          description: 格式錯誤/空檔（INVALID_IMAGE_FILE）或超過 5 張上限（IMAGE_LIMIT_EXCEEDED）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 權限驗證失敗
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 找不到指定範本（TEMPLATE_NOT_FOUND）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: 超過大小上限（FILE_TOO_LARGE）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/templates/{templateId}/images/{imageId}:
+    get:
+      tags: [Templates]
+      summary: 取得範本菜單圖片內容
+      operationId: getTemplateImage
+      parameters:
+        - $ref: '#/components/parameters/TemplateIdPath'
+        - $ref: '#/components/parameters/ImageIdPath'
+      responses:
+        '200':
+          description: 成功取得圖片
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: 找不到指定範本或圖片（IMAGE_NOT_FOUND）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      tags: [Templates]
+      summary: 刪除範本菜單圖片
+      operationId: deleteTemplateImage
+      parameters:
+        - $ref: '#/components/parameters/TemplateIdPath'
+        - $ref: '#/components/parameters/ImageIdPath'
+        - $ref: '#/components/parameters/AdminCodeHeaderOptional'
+        - $ref: '#/components/parameters/TemplateCodeHeaderOptional'
+      responses:
+        '204':
+          description: 刪除成功
+        '403':
+          description: 權限驗證失敗
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 找不到指定範本或圖片（IMAGE_NOT_FOUND）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
 components:
   parameters:
     ActivityIdPath:
@@ -394,10 +685,34 @@ components:
       name: imageId
       in: path
       required: true
-      description: 活動圖片 UUID
+      description: 圖片 UUID
       schema:
         type: string
         format: uuid
+    TemplateIdPath:
+      name: templateId
+      in: path
+      required: true
+      description: 團購範本 UUID
+      schema:
+        type: string
+        format: uuid
+    AdminCodeHeaderOptional:
+      name: X-Admin-Code
+      in: header
+      required: false
+      description: 管理者驗證碼
+      schema:
+        type: string
+        example: ADMIN123
+    TemplateCodeHeaderOptional:
+      name: X-Template-Code
+      in: header
+      required: false
+      description: 範本建立者管理碼（OPEN 模式用）
+      schema:
+        type: string
+        example: T9P4K2
     HostCodeHeaderRequired:
       name: X-Host-Code
       in: header
@@ -461,6 +776,15 @@ components:
           nullable: true
           description: ISO-8601 UTC 截止時間
           example: '2026-12-10T06:30:00Z'
+        templateId:
+          type: string
+          format: uuid
+          nullable: true
+          description: 來源團購範本 ID（選填，帶入時自動複製範本菜單圖片並啟用防重檢核）
+        forceCreate:
+          type: boolean
+          default: false
+          description: 當同範本已有進行中活動時，是否明確強制另開新團（預設 false）
 
     ActivitySummary:
       type: object
@@ -506,6 +830,11 @@ components:
           minimum: 0
           description: 活動附圖總張數
           example: 2
+        templateId:
+          type: string
+          format: uuid
+          nullable: true
+          description: 來源團購範本 ID（若由範本建立）
         createdAt:
           type: string
           format: date-time
@@ -670,6 +999,8 @@ components:
         - VALIDATION_ERROR
         - ACTIVITY_NOT_FOUND
         - REGISTRATION_NOT_FOUND
+        - TEMPLATE_NOT_FOUND
+        - DUPLICATE_OPEN_ACTIVITY
         - IMAGE_NOT_FOUND
         - INVALID_IMAGE_FILE
         - IMAGE_LIMIT_EXCEEDED
@@ -677,7 +1008,144 @@ components:
         - ACTIVITY_CLOSED
         - CAPACITY_EXCEEDED
         - INVALID_AUTH_CODE
+        - INVALID_ADMIN_CODE
         - INTERNAL_ERROR
+
+    TemplateCreationMode:
+      type: string
+      enum:
+        - ADMIN_ONLY
+        - OPEN
+      example: ADMIN_ONLY
+
+    TemplateConfigResponse:
+      type: object
+      required:
+        - creationMode
+      properties:
+        creationMode:
+          $ref: '#/components/schemas/TemplateCreationMode'
+
+    CreateTemplateRequest:
+      type: object
+      required:
+        - name
+        - title
+        - category
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          example: 五十嵐飲料團
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: 週五下午茶：五十嵐手搖飲
+        category:
+          $ref: '#/components/schemas/ActivityCategory'
+        description:
+          type: string
+          nullable: true
+          maxLength: 1000
+          example: 請備註甜度冰塊，14:30 準時結單！
+        defaultMaxCapacity:
+          type: integer
+          nullable: true
+          minimum: 1
+          example: 20
+
+    TemplateImage:
+      type: object
+      required:
+        - id
+        - templateId
+        - originalFilename
+        - contentType
+        - fileSize
+        - displayOrder
+        - url
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        templateId:
+          type: string
+          format: uuid
+        originalFilename:
+          type: string
+          example: 50lan-menu.jpg
+        contentType:
+          type: string
+          example: image/jpeg
+        fileSize:
+          type: integer
+          format: int64
+          minimum: 1
+        displayOrder:
+          type: integer
+          minimum: 0
+        url:
+          type: string
+          example: /api/templates/11111111-1111-1111-1111-111111111111/images/22222222-2222-2222-2222-222222222222
+        createdAt:
+          type: string
+          format: date-time
+
+    ActivityTemplate:
+      type: object
+      required:
+        - id
+        - name
+        - title
+        - category
+        - images
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        title:
+          type: string
+        category:
+          $ref: '#/components/schemas/ActivityCategory'
+        description:
+          type: string
+          nullable: true
+        defaultMaxCapacity:
+          type: integer
+          nullable: true
+        activeActivityId:
+          type: string
+          format: uuid
+          nullable: true
+          description: 該範本目前進行中（OPEN 且未逾期）的最新活動 ID，無則為 null
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemplateImage'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ActivityTemplateCreatedResponse:
+      allOf:
+        - $ref: '#/components/schemas/ActivityTemplate'
+        - type: object
+          properties:
+            manageCode:
+              type: string
+              nullable: true
+              description: OPEN 模式建立時回傳的一次性 6 碼範本管理碼（ADMIN_ONLY 模式可為 null）
+              example: T9P4K2
 
     FieldError:
       type: object

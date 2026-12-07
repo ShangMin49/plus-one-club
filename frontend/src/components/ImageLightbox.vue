@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { getImageFullUrl } from '@/api'
-import type { ActivityImage } from '@/types/api'
+import type { DisplayImage } from '@/types/api'
 
 const props = defineProps<{
   open: boolean
-  images: ActivityImage[]
+  images: DisplayImage[]
   currentIndex: number
 }>()
 
@@ -14,7 +14,7 @@ const emit = defineEmits<{
   'update:currentIndex': [index: number]
 }>()
 
-const currentImage = computed<ActivityImage | null>(() => {
+const currentImage = computed<DisplayImage | null>(() => {
   if (props.images.length === 0) {
     return null
   }

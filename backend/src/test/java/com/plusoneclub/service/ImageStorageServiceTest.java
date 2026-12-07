@@ -42,6 +42,45 @@ class ImageStorageServiceTest {
     }
 
     @Test
+    void copy_createsIndependentFileAndPreservesExtension() throws Exception {
+        ImageStorageService storageService = new ImageStorageService(tempDir.toString());
+        byte[] content = "template-menu-bytes".getBytes();
+        MockMultipartFile file = new MockMultipartFile("files", "menu.png", "image/png", content);
+
+        String sourceName = storageService.store(file, "png");
+        String copiedName = storageService.copy(sourceName);
+
+        assertThat(copiedName).isNotEqualTo(sourceName);
+        assertThat(copiedName).endsWith(".png");
+        assertThat(Files.readAllBytes(tempDir.resolve(copiedName))).isEqualTo(content);
+
+        // 刪除複製檔不影響來源檔
+        storageService.delete(copiedName);
+        assertThat(Files.exists(tempDir.resolve(sourceName))).isTrue();
+    }
+
+    @Test
+    void copy_fileWithoutExtension_fallsBackToBin() throws Exception {
+        ImageStorageService storageService = new ImageStorageService(tempDir.toString());
+        Files.writeString(tempDir.resolve("noext"), "raw");
+
+        String copiedName = storageService.copy("noext");
+
+        assertThat(copiedName).endsWith(".bin");
+        assertThat(Files.exists(tempDir.resolve(copiedName))).isTrue();
+    }
+
+    @Test
+    void copy_missingSourceFile_throws404ImageNotFound() {
+        ImageStorageService storageService = new ImageStorageService(tempDir.toString());
+
+        assertThatThrownBy(() -> storageService.copy("missing.jpg"))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(((ApiException) ex).getErrorCode())
+                        .isEqualTo(ErrorCode.IMAGE_NOT_FOUND));
+    }
+
+    @Test
     void loadAsResource_missingFile_throws404ImageNotFound() {
         ImageStorageService storageService = new ImageStorageService(tempDir.toString());
 

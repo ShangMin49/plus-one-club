@@ -57,6 +57,29 @@ public class ImageStorageService {
     }
 
     /**
+     * 複製既有磁碟圖片為獨立的新檔案，回傳新的安全檔名。
+     */
+    public String copy(String sourceStorageFilename) {
+        Path sourcePath = resolveSafePath(sourceStorageFilename);
+        if (!Files.exists(sourcePath) || !Files.isRegularFile(sourcePath)) {
+            throw ApiException.imageNotFound();
+        }
+        int dotIndex = sourceStorageFilename.lastIndexOf('.');
+        String extension = dotIndex >= 0 && dotIndex < sourceStorageFilename.length() - 1
+                ? sourceStorageFilename.substring(dotIndex + 1)
+                : "bin";
+        String targetFilename = UUID.randomUUID() + "." + extension;
+        Path targetPath = resolveSafePath(targetFilename);
+        try {
+            Files.createDirectories(rootDir);
+            Files.copy(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+            return targetFilename;
+        } catch (IOException ex) {
+            throw new UncheckedIOException("無法複製磁碟圖片檔案", ex);
+        }
+    }
+
+    /**
      * 依安全檔名刪除磁碟上的圖片檔案（若不存在則忽略）。
      */
     public void delete(String storageFilename) {

@@ -90,6 +90,7 @@ plus-one-club/
 | `status` | `VARCHAR(20)` | NOT NULL, DEFAULT `'OPEN'` | 活動狀態：`OPEN` / `CLOSED` |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | 建立時間 |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | 最後更新時間 |
+| `template_id` | `UUID` | FK → `activity_templates.id` (ON DELETE SET NULL), NULL | 來源團購範本 ID（選填，用於防重複開團） |
 
 ### 4.2 `registrations`（跟團 / +1 報名表）
 
@@ -114,6 +115,33 @@ plus-one-club/
 | `content_type` | `VARCHAR(100)` | NOT NULL | 圖片 MIME Type（`image/jpeg` / `image/png` / `image/webp` / `image/gif`） |
 | `file_size` | `BIGINT` | NOT NULL | 檔案大小（bytes，上限 5 MB） |
 | `storage_filename` | `VARCHAR(255)` | NOT NULL | 系統產生的安全檔名（`<uuid>.<ext>`），存於磁碟 `app.upload-dir`，**API 嚴禁外洩** |
+| `display_order` | `INTEGER` | NOT NULL | 顯示排序（由 0 起算升冪） |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | 上傳時間 |
+
+### 4.4 `activity_templates`（團購範本主表）
+
+| 欄位名稱 | 型別 | 限制 | 說明 |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | PK, NOT NULL | 範本唯一識別碼 |
+| `name` | `VARCHAR(80)` | NOT NULL | 範本名稱（例：「五十嵐飲料團」） |
+| `title` | `VARCHAR(100)` | NOT NULL | 預設活動標題 |
+| `category` | `VARCHAR(20)` | NOT NULL | 預設分類（`DINING` / `BADMINTON` / `GROUP_BUY` / `DRINKS` / `OTHER`） |
+| `description` | `TEXT` | NULL | 預設活動說明 |
+| `default_max_capacity` | `INTEGER` | NULL | 預設名額上限（選填，若有值 `>= 1`） |
+| `manage_code` | `VARCHAR(32)` | NOT NULL | 6 碼大寫英數範本管理碼（`OPEN` 模式建立時回傳一次；列表與詳情 API 嚴禁外洩） |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | 建立時間 |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL | 最後更新時間 |
+
+### 4.5 `template_images`（範本預設菜單圖片表）
+
+| 欄位名稱 | 型別 | 限制 | 說明 |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | PK, NOT NULL | 圖片唯一識別碼 |
+| `template_id` | `UUID` | FK → `activity_templates.id`, NOT NULL | 所屬範本 ID |
+| `original_filename` | `VARCHAR(255)` | NOT NULL | 原始檔名 |
+| `content_type` | `VARCHAR(100)` | NOT NULL | MIME Type（JPEG/PNG/WebP/GIF） |
+| `file_size` | `BIGINT` | NOT NULL | 檔案大小（bytes，上限 5 MB） |
+| `storage_filename` | `VARCHAR(255)` | NOT NULL | 磁碟安全檔名（`<uuid>.<ext>`），**API 嚴禁外洩** |
 | `display_order` | `INTEGER` | NOT NULL | 顯示排序（由 0 起算升冪） |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | 上傳時間 |
 
@@ -172,6 +200,21 @@ plus-one-club/
   - 需驗證 `X-Host-Code`，同時刪除資料庫紀錄與磁碟實體檔案，成功回 **`204 No Content`**；圖片不存在或不屬於該活動回 **`404 Not Found`**（`IMAGE_NOT_FOUND`）。
 - **列表與詳情整合**：`ActivitySummary` 新增 `imageCount`（張數）；`ActivityDetail` 新增 `images` 陣列（依 `displayOrder` 升冪排序，不含 `storageFilename`）。
 
+### 5.8 團購範本管理與防重複快速開團（Activity Templates）
+
+- **權限模式（設定檔可切換）**：透過 `app.template.creation-mode`（環境變數 `APP_TEMPLATE_CREATION_MODE`，預設 `ADMIN_ONLY`）與 `app.admin-code`（環境變數 `APP_ADMIN_CODE`，本機預設 `ADMIN123`）控制：
+  - `ADMIN_ONLY`：建立、修改、刪除範本及上傳/刪除範本圖片皆須驗證 `X-Admin-Code`（錯誤或缺失回 **`403 Forbidden`**，`INVALID_ADMIN_CODE`）。
+  - `OPEN`：任何人皆可建立範本（無需 `X-Admin-Code`），建立成功回傳一次性 `manageCode`；修改、刪除該範本及管理範本圖片時，帶入正確的 `X-Template-Code` **或** `X-Admin-Code` 皆可通過（皆無效回 **`403 Forbidden`**，`INVALID_AUTH_CODE`）。
+  - 提供 `GET /api/templates/config` 回傳 `{ "creationMode": "ADMIN_ONLY" | "OPEN" }` 供前端動態呈現對應 UI。
+- **範本預設菜單圖片**：同活動圖片規格（JPEG/PNG/WebP/GIF、單張 ≤ 5MB、單一範本上限 5 張），提供 `POST /api/templates/{templateId}/images`、`GET /api/templates/{templateId}/images/{imageId}`、`DELETE /api/templates/{templateId}/images/{imageId}`。
+- **避免重複開團與強制另開（2A + 2B）**：
+  - 範本列表與詳情即時計算 `activeActivityId`（該範本目前最新一筆狀態為 `OPEN` 且未超過 `deadline` 的活動 ID，無則為 `null`）。
+  - 建立活動（`POST /api/activities`）新增選填欄位 `templateId` 與 `forceCreate`（預設 `false`）：
+    - 若指定 `templateId` 不存在，回傳 **`404 Not Found`**（`TEMPLATE_NOT_FOUND`）。
+    - 若同 `templateId` 已有進行中（`OPEN` 且未逾期）活動且 `forceCreate` 為 `false`，回傳 **`409 Conflict`**（`DUPLICATE_OPEN_ACTIVITY`）。
+    - 若 `forceCreate` 為 `true`（或無進行中活動），允許開團並**自動將該範本的所有 `template_images` 實體檔案與資料複製一份為新活動的 `activity_images`**（與原範本解耦，刪除活動圖片不影響原範本）。
+- **資安邊界**：範本列表、詳情與更新回應嚴禁外洩 `manageCode` 與 `storageFilename`。
+
 ---
 
 ## 6. 前端畫面與使用者流程（UI Scope）
@@ -189,6 +232,11 @@ plus-one-club/
    - **+1 報名表單**（活動 `OPEN` 時啟用）：輸入暱稱、數量、備註；成功後提示並保存 `cancelCode`。
    - **跟團名單列表**：顯示暱稱、數量、備註、確認狀態徽章；若本機有該筆 `cancelCode`（或使用者手動輸入），顯示「取消 +1」按鈕。
    - **團主管理面板**：自動偵測 `localStorage` 的 `hostCode`（或提供「輸入團主管理碼」入口）；驗證後可在名單每列切換「已確認 / 未確認」、補傳或刪除活動圖片（最多 5 張）、以及點擊「關閉活動」。
+4. **團購範本頁（`/templates`）與開團快速帶入**：
+   - 導覽列提供「團購範本」入口。
+   - 範本列表顯示範本名稱、分類、預設標題/說明/上限、菜單縮圖預覽；若 `activeActivityId != null`，標示「🔥 進行中」並提供「前往 +1」按鈕與「仍要另開新團」選項；無進行中則顯示「⚡ 快速開團」（導向 `/create?templateId=<id>`）。
+   - 依據 `/api/templates/config` 回傳的 `creationMode` 動態切換管理體驗：`ADMIN_ONLY` 顯示管理員驗證碼輸入（存於 `sessionStorage`）；`OPEN` 開放所有人新增範本（彈出並保存 `manageCode` 到 `localStorage`，並可憑 `manageCode` 或管理員驗證碼編輯/刪除與管理範本菜單圖）。
+   - 開團表單（`/create`）頂部提供「套用團購範本」選擇器，選定後自動帶入預設欄位與範本菜單預覽（若該範本已有進行中活動，顯示「前往 +1」連結與「我確認要另開新團」核取方塊對應 `forceCreate: true`）。
 
 ---
 

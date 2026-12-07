@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
+import java.util.UUID;
 
 /**
  * 建立新活動請求 DTO，對應 OpenAPI CreateActivityRequest。
@@ -29,6 +30,20 @@ public record CreateActivityRequest(
         @Min(value = 1, message = "名額上限至少須為 1")
         Integer maxCapacity,
 
-        Instant deadline
+        Instant deadline,
+
+        UUID templateId,
+
+        Boolean forceCreate
 ) {
+
+    public CreateActivityRequest(
+            String title,
+            ActivityCategory category,
+            String description,
+            String hostName,
+            Integer maxCapacity,
+            Instant deadline) {
+        this(title, category, description, hostName, maxCapacity, deadline, null, false);
+    }
 }

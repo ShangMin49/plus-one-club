@@ -58,7 +58,7 @@ class ActivityControllerTest {
         UUID id = UUID.randomUUID();
         ActivitySummaryResponse summary = new ActivitySummaryResponse(
                 id, "週五下午茶：五十嵐", ActivityCategory.DRINKS, "14:30 結單",
-                "小明", 20, NOW.plusSeconds(3600), ActivityStatus.OPEN, 5, 2, NOW, NOW);
+                "小明", 20, NOW.plusSeconds(3600), ActivityStatus.OPEN, 5, 2, null, NOW, NOW);
 
         when(activityService.listActivities(ActivityStatus.OPEN, ActivityCategory.DRINKS))
                 .thenReturn(List.of(summary));
@@ -82,7 +82,7 @@ class ActivityControllerTest {
         ActivityCreatedResponse response = new ActivityCreatedResponse(
                 id, request.title(), request.category(), request.description(),
                 request.hostName(), request.maxCapacity(), request.deadline(),
-                ActivityStatus.OPEN, 0, 0, NOW, NOW, "H3K8M1");
+                ActivityStatus.OPEN, 0, 0, null, NOW, NOW, "H3K8M1");
 
         when(activityService.createActivity(any(CreateActivityRequest.class))).thenReturn(response);
 
@@ -132,7 +132,7 @@ class ActivityControllerTest {
                 "/api/activities/" + activityId + "/images/" + imgId, NOW);
         ActivityDetailResponse detail = new ActivityDetailResponse(
                 activityId, "週五下午茶", ActivityCategory.DRINKS, "備註",
-                "小明", 10, null, ActivityStatus.OPEN, 2, 1, NOW, NOW, 2, List.of(reg), List.of(img));
+                "小明", 10, null, ActivityStatus.OPEN, 2, 1, null, NOW, NOW, 2, List.of(reg), List.of(img));
 
         when(activityService.getActivityDetail(activityId)).thenReturn(detail);
 
@@ -171,7 +171,7 @@ class ActivityControllerTest {
         UUID activityId = UUID.randomUUID();
         ActivitySummaryResponse closed = new ActivitySummaryResponse(
                 activityId, "週五下午茶", ActivityCategory.DRINKS, null,
-                "小明", null, null, ActivityStatus.CLOSED, 3, 1, NOW, NOW);
+                "小明", null, null, ActivityStatus.CLOSED, 3, 1, null, NOW, NOW);
 
         when(activityService.closeActivity(eq(activityId), eq("H3K8M1"))).thenReturn(closed);
 
@@ -191,6 +191,36 @@ class ActivityControllerTest {
         mockMvc.perform(patch("/api/activities/{activityId}/close", activityId))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("INVALID_AUTH_CODE"));
+    }
+
+    @Test
+    void createActivity_templateNotFound_returns404() throws Exception {
+        UUID templateId = UUID.randomUUID();
+        CreateActivityRequest request = new CreateActivityRequest(
+                "週五下午茶", ActivityCategory.DRINKS, null, "小明", 20, null, templateId, false);
+        when(activityService.createActivity(any(CreateActivityRequest.class)))
+                .thenThrow(ApiException.templateNotFound());
+
+        mockMvc.perform(post("/api/activities")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TEMPLATE_NOT_FOUND"));
+    }
+
+    @Test
+    void createActivity_duplicateOpenActivity_returns409() throws Exception {
+        UUID templateId = UUID.randomUUID();
+        CreateActivityRequest request = new CreateActivityRequest(
+                "週五下午茶", ActivityCategory.DRINKS, null, "小明", 20, null, templateId, false);
+        when(activityService.createActivity(any(CreateActivityRequest.class)))
+                .thenThrow(ApiException.duplicateOpenActivity());
+
+        mockMvc.perform(post("/api/activities")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_OPEN_ACTIVITY"));
     }
 
     @Test

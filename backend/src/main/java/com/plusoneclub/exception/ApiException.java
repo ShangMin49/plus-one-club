@@ -60,4 +60,17 @@ public class ApiException extends RuntimeException {
     public static ApiException fileTooLarge() {
         return new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, ErrorCode.FILE_TOO_LARGE, "單張圖片大小不可超過 5 MB");
     }
+
+    public static ApiException templateNotFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.TEMPLATE_NOT_FOUND, "找不到指定的團購範本");
+    }
+
+    public static ApiException duplicateOpenActivity() {
+        return new ApiException(
+                HttpStatus.CONFLICT, ErrorCode.DUPLICATE_OPEN_ACTIVITY, "該團購範本目前已有進行中的活動");
+    }
+
+    public static ApiException invalidAdminCode() {
+        return new ApiException(HttpStatus.FORBIDDEN, ErrorCode.INVALID_ADMIN_CODE, "管理員驗證碼缺失或錯誤");
+    }
 }

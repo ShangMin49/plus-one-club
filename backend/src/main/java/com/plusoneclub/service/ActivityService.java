@@ -9,11 +9,15 @@ import com.plusoneclub.dto.RegistrationResponse;
 import com.plusoneclub.exception.ApiException;
 import com.plusoneclub.model.Activity;
 import com.plusoneclub.model.ActivityCategory;
+import com.plusoneclub.model.ActivityImage;
 import com.plusoneclub.model.ActivityStatus;
 import com.plusoneclub.model.Registration;
+import com.plusoneclub.model.TemplateImage;
 import com.plusoneclub.repository.ActivityImageRepository;
 import com.plusoneclub.repository.ActivityRepository;
+import com.plusoneclub.repository.ActivityTemplateRepository;
 import com.plusoneclub.repository.RegistrationRepository;
+import com.plusoneclub.repository.TemplateImageRepository;
 import com.plusoneclub.util.CodeGenerator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +38,9 @@ public class ActivityService {
     private final ActivityRepository activityRepository;
     private final RegistrationRepository registrationRepository;
     private final ActivityImageRepository activityImageRepository;
+    private final ActivityTemplateRepository templateRepository;
+    private final TemplateImageRepository templateImageRepository;
+    private final ImageStorageService imageStorageService;
     private final CodeGenerator codeGenerator;
     private final Clock clock;
 
@@ -41,11 +48,17 @@ public class ActivityService {
             ActivityRepository activityRepository,
             RegistrationRepository registrationRepository,
             ActivityImageRepository activityImageRepository,
+            ActivityTemplateRepository templateRepository,
+            TemplateImageRepository templateImageRepository,
+            ImageStorageService imageStorageService,
             CodeGenerator codeGenerator,
             Clock clock) {
         this.activityRepository = activityRepository;
         this.registrationRepository = registrationRepository;
         this.activityImageRepository = activityImageRepository;
+        this.templateRepository = templateRepository;
+        this.templateImageRepository = templateImageRepository;
+        this.imageStorageService = imageStorageService;
         this.codeGenerator = codeGenerator;
         this.clock = clock;
     }
@@ -95,10 +108,24 @@ public class ActivityService {
 
     /**
      * 建立新活動並產生一次性 6 碼團主管理碼。
+     * 若帶入 templateId，會檢核範本存在與防重複開團（除非 forceCreate 為 true），
+     * 並將範本菜單圖片獨立複製為活動圖片。
      */
     @Transactional
     public ActivityCreatedResponse createActivity(CreateActivityRequest request) {
         Instant now = Instant.now(clock);
+        UUID templateId = request.templateId();
+
+        if (templateId != null) {
+            if (!templateRepository.existsById(templateId)) {
+                throw ApiException.templateNotFound();
+            }
+            boolean force = Boolean.TRUE.equals(request.forceCreate());
+            if (!force && !activityRepository.findActiveByTemplateId(templateId, now).isEmpty()) {
+                throw ApiException.duplicateOpenActivity();
+            }
+        }
+
         Activity activity = new Activity();
         activity.setTitle(request.title().trim());
         activity.setCategory(request.category());
@@ -108,11 +135,32 @@ public class ActivityService {
         activity.setMaxCapacity(request.maxCapacity());
         activity.setDeadline(request.deadline());
         activity.setStatus(ActivityStatus.OPEN);
+        activity.setTemplateId(templateId);
         activity.setCreatedAt(now);
         activity.setUpdatedAt(now);
 
         Activity saved = activityRepository.save(activity);
-        return ActivityCreatedResponse.from(saved);
+
+        int copiedImageCount = 0;
+        if (templateId != null) {
+            List<TemplateImage> templateImages = templateImageRepository
+                    .findByTemplateIdOrderByDisplayOrderAscCreatedAtAsc(templateId);
+            for (TemplateImage source : templateImages) {
+                String copiedFilename = imageStorageService.copy(source.getStorageFilename());
+                ActivityImage copied = new ActivityImage();
+                copied.setActivity(saved);
+                copied.setOriginalFilename(source.getOriginalFilename());
+                copied.setContentType(source.getContentType());
+                copied.setFileSize(source.getFileSize());
+                copied.setStorageFilename(copiedFilename);
+                copied.setDisplayOrder(source.getDisplayOrder());
+                copied.setCreatedAt(now);
+                activityImageRepository.save(copied);
+                copiedImageCount++;
+            }
+        }
+
+        return ActivityCreatedResponse.from(saved, copiedImageCount);
     }
 
     /**

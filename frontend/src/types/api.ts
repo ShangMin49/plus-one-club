@@ -6,10 +6,14 @@ export type ActivityCategory = 'DINING' | 'BADMINTON' | 'GROUP_BUY' | 'DRINKS' |
 
 export type ActivityStatus = 'OPEN' | 'CLOSED'
 
+export type TemplateCreationMode = 'ADMIN_ONLY' | 'OPEN'
+
 export type ErrorCode =
   | 'VALIDATION_ERROR'
   | 'ACTIVITY_NOT_FOUND'
   | 'REGISTRATION_NOT_FOUND'
+  | 'TEMPLATE_NOT_FOUND'
+  | 'DUPLICATE_OPEN_ACTIVITY'
   | 'IMAGE_NOT_FOUND'
   | 'INVALID_IMAGE_FILE'
   | 'IMAGE_LIMIT_EXCEEDED'
@@ -17,6 +21,7 @@ export type ErrorCode =
   | 'ACTIVITY_CLOSED'
   | 'CAPACITY_EXCEEDED'
   | 'INVALID_AUTH_CODE'
+  | 'INVALID_ADMIN_CODE'
   | 'INTERNAL_ERROR'
 
 export interface CreateActivityRequest {
@@ -26,16 +31,21 @@ export interface CreateActivityRequest {
   hostName: string
   maxCapacity?: number | null
   deadline?: string | null
+  templateId?: string | null
+  forceCreate?: boolean
 }
 
-export interface ActivityImage {
+export interface DisplayImage {
   id: string
-  activityId: string
   originalFilename: string
+  url: string
+}
+
+export interface ActivityImage extends DisplayImage {
+  activityId: string
   contentType: string
   fileSize: number
   displayOrder: number
-  url: string
   createdAt: string
 }
 
@@ -50,6 +60,7 @@ export interface ActivitySummary {
   status: ActivityStatus
   currentCount: number
   imageCount: number
+  templateId?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -88,6 +99,43 @@ export interface ConfirmRegistrationRequest {
   confirmed: boolean
 }
 
+export interface TemplateConfigResponse {
+  creationMode: TemplateCreationMode
+}
+
+export interface CreateTemplateRequest {
+  name: string
+  title: string
+  category: ActivityCategory
+  description?: string | null
+  defaultMaxCapacity?: number | null
+}
+
+export interface TemplateImage extends DisplayImage {
+  templateId: string
+  contentType: string
+  fileSize: number
+  displayOrder: number
+  createdAt: string
+}
+
+export interface ActivityTemplate {
+  id: string
+  name: string
+  title: string
+  category: ActivityCategory
+  description?: string | null
+  defaultMaxCapacity?: number | null
+  activeActivityId?: string | null
+  images: TemplateImage[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ActivityTemplateCreatedResponse extends ActivityTemplate {
+  manageCode?: string | null
+}
+
 export interface FieldError {
   field: string
   message: string
@@ -105,7 +153,16 @@ export interface ListActivitiesParams {
   category?: ActivityCategory
 }
 
+export interface ListTemplatesParams {
+  category?: ActivityCategory
+}
+
 export interface CancelRegistrationAuth {
   cancelCode?: string
   hostCode?: string
+}
+
+export interface TemplateAuth {
+  adminCode?: string
+  templateCode?: string
 }

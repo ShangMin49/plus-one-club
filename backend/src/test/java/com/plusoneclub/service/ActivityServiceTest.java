@@ -11,9 +11,12 @@ import com.plusoneclub.model.ActivityCategory;
 import com.plusoneclub.model.ActivityImage;
 import com.plusoneclub.model.ActivityStatus;
 import com.plusoneclub.model.Registration;
+import com.plusoneclub.model.TemplateImage;
 import com.plusoneclub.repository.ActivityImageRepository;
 import com.plusoneclub.repository.ActivityRepository;
+import com.plusoneclub.repository.ActivityTemplateRepository;
 import com.plusoneclub.repository.RegistrationRepository;
+import com.plusoneclub.repository.TemplateImageRepository;
 import com.plusoneclub.util.CodeGenerator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,6 +55,15 @@ class ActivityServiceTest {
     private ActivityImageRepository activityImageRepository;
 
     @Mock
+    private ActivityTemplateRepository templateRepository;
+
+    @Mock
+    private TemplateImageRepository templateImageRepository;
+
+    @Mock
+    private ImageStorageService imageStorageService;
+
+    @Mock
     private CodeGenerator codeGenerator;
 
     private static final Instant FIXED_NOW = Instant.parse("2026-12-07T14:00:00Z");
@@ -62,7 +74,8 @@ class ActivityServiceTest {
     void setUp() {
         Clock fixedClock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
         activityService = new ActivityService(
-                activityRepository, registrationRepository, activityImageRepository, codeGenerator, fixedClock);
+                activityRepository, registrationRepository, activityImageRepository,
+                templateRepository, templateImageRepository, imageStorageService, codeGenerator, fixedClock);
     }
 
     @Test
@@ -143,6 +156,98 @@ class ActivityServiceTest {
         assertThat(response.status()).isEqualTo(ActivityStatus.OPEN);
         assertThat(response.currentCount()).isEqualTo(0);
         assertThat(response.createdAt()).isEqualTo(FIXED_NOW);
+    }
+
+    @Test
+    void createActivity_withTemplate_copiesTemplateImages() {
+        UUID templateId = UUID.randomUUID();
+        UUID generatedId = UUID.randomUUID();
+        CreateActivityRequest request = new CreateActivityRequest(
+                "週五五十嵐", ActivityCategory.DRINKS, "14:30 結單", "小明", 20, null, templateId, false);
+
+        TemplateImage tplImg = new TemplateImage();
+        tplImg.setOriginalFilename("50lan.jpg");
+        tplImg.setContentType("image/jpeg");
+        tplImg.setFileSize(2048L);
+        tplImg.setStorageFilename("tpl-img.jpg");
+        tplImg.setDisplayOrder(0);
+
+        when(templateRepository.existsById(templateId)).thenReturn(true);
+        when(activityRepository.findActiveByTemplateId(templateId, FIXED_NOW)).thenReturn(List.of());
+        when(codeGenerator.generate()).thenReturn("H3K8M1");
+        when(activityRepository.save(any(Activity.class))).thenAnswer(inv -> {
+            Activity entity = inv.getArgument(0);
+            entity.setId(generatedId);
+            return entity;
+        });
+        when(templateImageRepository.findByTemplateIdOrderByDisplayOrderAscCreatedAtAsc(templateId))
+                .thenReturn(List.of(tplImg));
+        when(imageStorageService.copy("tpl-img.jpg")).thenReturn("copied-img.jpg");
+
+        ActivityCreatedResponse response = activityService.createActivity(request);
+
+        assertThat(response.id()).isEqualTo(generatedId);
+        assertThat(response.templateId()).isEqualTo(templateId);
+        assertThat(response.imageCount()).isEqualTo(1);
+        verify(imageStorageService).copy("tpl-img.jpg");
+        verify(activityImageRepository).save(any(ActivityImage.class));
+    }
+
+    @Test
+    void createActivity_withNonExistentTemplate_throws404() {
+        UUID templateId = UUID.randomUUID();
+        CreateActivityRequest request = new CreateActivityRequest(
+                "週五五十嵐", ActivityCategory.DRINKS, null, "小明", null, null, templateId, false);
+        when(templateRepository.existsById(templateId)).thenReturn(false);
+
+        assertThatThrownBy(() -> activityService.createActivity(request))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    ApiException apiEx = (ApiException) ex;
+                    assertThat(apiEx.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(apiEx.getErrorCode()).isEqualTo(ErrorCode.TEMPLATE_NOT_FOUND);
+                });
+    }
+
+    @Test
+    void createActivity_duplicateOpenActivityWithoutForce_throws409() {
+        UUID templateId = UUID.randomUUID();
+        CreateActivityRequest request = new CreateActivityRequest(
+                "週五五十嵐", ActivityCategory.DRINKS, null, "小明", null, null, templateId, false);
+        Activity existing = sampleActivity(UUID.randomUUID(), ActivityStatus.OPEN, ActivityCategory.DRINKS);
+        when(templateRepository.existsById(templateId)).thenReturn(true);
+        when(activityRepository.findActiveByTemplateId(templateId, FIXED_NOW)).thenReturn(List.of(existing));
+
+        assertThatThrownBy(() -> activityService.createActivity(request))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    ApiException apiEx = (ApiException) ex;
+                    assertThat(apiEx.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(apiEx.getErrorCode()).isEqualTo(ErrorCode.DUPLICATE_OPEN_ACTIVITY);
+                });
+    }
+
+    @Test
+    void createActivity_duplicateOpenActivityWithForceCreate_succeeds() {
+        UUID templateId = UUID.randomUUID();
+        UUID generatedId = UUID.randomUUID();
+        CreateActivityRequest request = new CreateActivityRequest(
+                "週五五十嵐二團", ActivityCategory.DRINKS, null, "小明", null, null, templateId, true);
+        when(templateRepository.existsById(templateId)).thenReturn(true);
+        when(codeGenerator.generate()).thenReturn("FORC01");
+        when(activityRepository.save(any(Activity.class))).thenAnswer(inv -> {
+            Activity entity = inv.getArgument(0);
+            entity.setId(generatedId);
+            return entity;
+        });
+        when(templateImageRepository.findByTemplateIdOrderByDisplayOrderAscCreatedAtAsc(templateId))
+                .thenReturn(List.of());
+
+        ActivityCreatedResponse response = activityService.createActivity(request);
+
+        assertThat(response.id()).isEqualTo(generatedId);
+        assertThat(response.templateId()).isEqualTo(templateId);
+        verify(activityRepository, never()).findActiveByTemplateId(any(), any());
     }
 
     @Test

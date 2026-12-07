@@ -1,14 +1,29 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
-import { createActivity, getErrorMessage, uploadActivityImages } from '@/api'
+import { computed, onMounted, ref } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import {
+  ApiError,
+  createActivity,
+  getErrorMessage,
+  getImageFullUrl,
+  getTemplate,
+  listTemplates,
+  uploadActivityImages,
+} from '@/api'
 import CodeModal from '@/components/CodeModal.vue'
+import ImageLightbox from '@/components/ImageLightbox.vue'
 import ImageUploader from '@/components/ImageUploader.vue'
-import type { ActivityCategory } from '@/types/api'
+import type { ActivityCategory, ActivityTemplate } from '@/types/api'
 import { CATEGORY_OPTIONS, toIsoUtcString } from '@/utils/format'
 import { saveHostCode } from '@/utils/storage'
 
+const route = useRoute()
 const router = useRouter()
+
+const templates = ref<ActivityTemplate[]>([])
+const selectedTemplateId = ref<string>('')
+const selectedTemplate = ref<ActivityTemplate | null>(null)
+const forceCreate = ref(false)
 
 const title = ref('')
 const category = ref<ActivityCategory>('DRINKS')
@@ -27,15 +42,76 @@ const createdHostCode = ref('')
 const uploadWarning = ref<string | null>(null)
 const showHostCodeModal = ref(false)
 
+const previewLightboxOpen = ref(false)
+const previewLightboxIndex = ref(0)
+
 const isMenuRecommended = computed(
   () => category.value === 'DRINKS' || category.value === 'GROUP_BUY',
 )
 
-const imageHintText = computed(() =>
-  isMenuRecommended.value
+const templateImageCount = computed(() => selectedTemplate.value?.images.length ?? 0)
+
+const imageHintText = computed(() => {
+  if (selectedTemplate.value && templateImageCount.value > 0) {
+    return `建立活動時會自動複製範本的 ${templateImageCount.value} 張菜單圖片；您亦可額外加傳圖片（合計上限 5 張）。`
+  }
+  return isMenuRecommended.value
     ? '建議上傳菜單圖片方便大家點單（支援多張，單張 5 MB 以內）。'
-    : '可選填上傳菜單、價目表或場地照片，方便跟團者參考。',
-)
+    : '可選填上傳菜單、價目表或場地照片，方便跟團者參考。'
+})
+
+function applyTemplate(template: ActivityTemplate | null, precheckForce = false): void {
+  selectedTemplate.value = template
+  forceCreate.value = precheckForce
+
+  if (!template) {
+    return
+  }
+  title.value = template.title
+  category.value = template.category
+  description.value = template.description ?? ''
+  maxCapacityInput.value =
+    template.defaultMaxCapacity !== null && template.defaultMaxCapacity !== undefined
+      ? String(template.defaultMaxCapacity)
+      : ''
+}
+
+function handleTemplateSelectChange(): void {
+  errorMessage.value = null
+  if (!selectedTemplateId.value) {
+    applyTemplate(null, false)
+    return
+  }
+  const found = templates.value.find((item) => item.id === selectedTemplateId.value) ?? null
+  applyTemplate(found, false)
+}
+
+async function initTemplates(): Promise<void> {
+  const queryTemplateId = typeof route.query.templateId === 'string' ? route.query.templateId : ''
+  const queryForce = route.query.force === '1' || route.query.force === 'true'
+
+  try {
+    templates.value = await listTemplates()
+  } catch {
+    templates.value = []
+  }
+
+  if (queryTemplateId) {
+    let target = templates.value.find((item) => item.id === queryTemplateId) ?? null
+    if (!target) {
+      try {
+        target = await getTemplate(queryTemplateId)
+        templates.value = [target, ...templates.value]
+      } catch {
+        target = null
+      }
+    }
+    if (target) {
+      selectedTemplateId.value = target.id
+      applyTemplate(target, queryForce)
+    }
+  }
+}
 
 async function handleSubmit(): Promise<void> {
   errorMessage.value = null
@@ -84,6 +160,8 @@ async function handleSubmit(): Promise<void> {
       hostName: trimmedHost,
       maxCapacity: parsedCapacity,
       deadline: parsedDeadline,
+      templateId: selectedTemplate.value?.id ?? null,
+      forceCreate: selectedTemplate.value ? forceCreate.value : false,
     })
 
     saveHostCode(created.id, created.hostCode)
@@ -101,7 +179,12 @@ async function handleSubmit(): Promise<void> {
 
     showHostCodeModal.value = true
   } catch (error) {
-    errorMessage.value = getErrorMessage(error, '建立活動失敗，請稍後再試')
+    if (error instanceof ApiError && error.code === 'DUPLICATE_OPEN_ACTIVITY') {
+      errorMessage.value =
+        '此範本已有進行中的團購活動！您可以點擊上方「直接前往 +1」加入現有團購，或勾選「仍要另開新團」後再次送出。'
+    } else {
+      errorMessage.value = getErrorMessage(error, '建立活動失敗，請稍後再試')
+    }
   } finally {
     submitting.value = false
     submitStageText.value = '確認開團'
@@ -114,6 +197,10 @@ function handleModalClose(): void {
     void router.push(`/activities/${createdActivityId.value}`)
   }
 }
+
+onMounted(() => {
+  void initTemplates()
+})
 </script>
 
 <template>
@@ -122,7 +209,7 @@ function handleModalClose(): void {
       <div>
         <h1 class="text-2xl font-bold tracking-tight text-slate-900">發起新活動</h1>
         <p class="mt-1 text-sm text-slate-600">
-          填寫活動資訊即可建立專屬 +1 頁面，建立後將產生一次性團主管理碼。
+          填寫活動資訊或套用團購範本即可建立專屬 +1 頁面，建立後將產生一次性團主管理碼。
         </p>
       </div>
       <RouterLink
@@ -138,6 +225,97 @@ function handleModalClose(): void {
       novalidate
       @submit.prevent="handleSubmit"
     >
+      <!-- 從團購範本快速帶入 -->
+      <div class="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <label
+            for="template-selector"
+            class="block text-sm font-semibold text-indigo-950"
+          >
+            ⚡ 從團購範本快速帶入（選填）
+          </label>
+          <RouterLink
+            to="/templates"
+            class="text-xs font-medium text-indigo-600 hover:underline"
+          >
+            瀏覽全部範本 →
+          </RouterLink>
+        </div>
+
+        <select
+          id="template-selector"
+          v-model="selectedTemplateId"
+          class="w-full rounded-lg border border-indigo-200 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          :disabled="submitting"
+          @change="handleTemplateSelectChange"
+        >
+          <option value="">不使用範本（手動填寫）</option>
+          <option
+            v-for="tpl in templates"
+            :key="tpl.id"
+            :value="tpl.id"
+          >
+            {{ tpl.name }}{{ tpl.activeActivityId ? '（🔥 進行中）' : '' }}
+          </option>
+        </select>
+
+        <!-- 進行中活動防重複警示橫幅 -->
+        <div
+          v-if="selectedTemplate?.activeActivityId"
+          class="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-3"
+          role="alert"
+        >
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <p class="text-sm font-semibold text-amber-900">
+              🔥 此範本目前已有進行中的團購活動！
+            </p>
+            <RouterLink
+              :to="`/activities/${selectedTemplate.activeActivityId}`"
+              class="self-start sm:self-auto rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+            >
+              直接前往 +1
+            </RouterLink>
+          </div>
+          <label class="flex items-start gap-2 text-xs text-amber-900 cursor-pointer">
+            <input
+              id="force-create-checkbox"
+              v-model="forceCreate"
+              type="checkbox"
+              class="mt-0.5 rounded border-amber-400 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span>我了解已有進行中團購，仍要另開新團（例如不同部門或樓層）</span>
+          </label>
+        </div>
+
+        <!-- 範本預設菜單圖片預覽 -->
+        <div
+          v-if="selectedTemplate && selectedTemplate.images.length > 0"
+          class="space-y-2"
+        >
+          <p class="text-xs font-medium text-indigo-900">
+            範本預設菜單圖片（{{ selectedTemplate.images.length }} 張，建立活動時將自動複製）：
+          </p>
+          <div class="flex items-center gap-2 overflow-x-auto pb-1">
+            <button
+              v-for="(img, idx) in selectedTemplate.images"
+              :key="img.id"
+              type="button"
+              class="shrink-0 overflow-hidden rounded-lg border border-indigo-200 bg-white hover:border-indigo-500 cursor-pointer"
+              @click="
+                previewLightboxIndex = idx;
+                previewLightboxOpen = true;
+              "
+            >
+              <img
+                :src="getImageFullUrl(img.url)"
+                :alt="img.originalFilename"
+                class="h-16 w-16 object-cover"
+              />
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div>
         <label
           for="activity-title"
@@ -255,6 +433,7 @@ function handleModalClose(): void {
 
       <ImageUploader
         v-model="selectedFiles"
+        :existing-count="templateImageCount"
         :disabled="submitting"
         :hint-text="imageHintText"
         :highlight-hint="isMenuRecommended"
@@ -294,6 +473,14 @@ function handleModalClose(): void {
       :warning-message="uploadWarning"
       confirm-text="前往活動頁"
       @close="handleModalClose"
+    />
+
+    <ImageLightbox
+      :open="previewLightboxOpen"
+      :images="selectedTemplate?.images ?? []"
+      :current-index="previewLightboxIndex"
+      @update:current-index="previewLightboxIndex = $event"
+      @close="previewLightboxOpen = false"
     />
   </div>
 </template>
