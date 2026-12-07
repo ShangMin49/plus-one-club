@@ -104,6 +104,19 @@ plus-one-club/
 | `cancel_code` | `VARCHAR(32)` | NOT NULL | 系統產生的取消碼（6 碼大寫英數），**僅報名成功時回傳一次，列表與詳情 API 不可外洩** |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | 報名時間 |
 
+### 4.3 `activity_images`（活動菜單 / 附圖表）
+
+| 欄位名稱 | 型別 | 限制 | 說明 |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | PK, NOT NULL | 圖片唯一識別碼 |
+| `activity_id` | `UUID` | FK → `activities.id`, NOT NULL | 所屬活動 ID |
+| `original_filename` | `VARCHAR(255)` | NOT NULL | 原始檔名（僅供顯示） |
+| `content_type` | `VARCHAR(100)` | NOT NULL | 圖片 MIME Type（`image/jpeg` / `image/png` / `image/webp` / `image/gif`） |
+| `file_size` | `BIGINT` | NOT NULL | 檔案大小（bytes，上限 5 MB） |
+| `storage_filename` | `VARCHAR(255)` | NOT NULL | 系統產生的安全檔名（`<uuid>.<ext>`），存於磁碟 `app.upload-dir`，**API 嚴禁外洩** |
+| `display_order` | `INTEGER` | NOT NULL | 顯示排序（由 0 起算升冪） |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | 上傳時間 |
+
 ---
 
 ## 5. 核心商業邏輯與邊界條件（Business Rules & Edge Cases）
@@ -145,22 +158,37 @@ plus-one-club/
 - 需在 Request Header 帶入 `X-Host-Code`；驗證失敗回傳 **`403 Forbidden`**。
 - 將活動狀態更新為 `CLOSED`（若原本已是 `CLOSED`，保持冪等性回傳 `200 OK`）。
 
+### 5.7 活動多張圖片上傳、檢視與刪除（Menu Images）
+
+- **適用分類**：所有活動分類皆可上傳圖片（如菜單、價目表、場地照），前端於 `DRINKS` / `GROUP_BUY` 分類特別提示可上傳菜單。
+- **儲存機制**：檔案儲存於伺服器磁碟（`app.upload-dir`，預設 `./uploads`；Docker `prod` 掛載 `uploads_data:/app/uploads`），資料庫 `activity_images` 僅存 Metadata，API 透過 `GET /api/activities/{activityId}/images/{imageId}` 提供圖片串流並附帶 `Cache-Control`。
+- **上傳限制（`POST /api/activities/{activityId}/images`）**：
+  - 需驗證 `X-Host-Code`，錯誤或缺失回 **`403 Forbidden`**（`INVALID_AUTH_CODE`）。
+  - 支援一次上傳多檔（`multipart/form-data`，欄位 `files`）。
+  - 允許 MIME Type：`image/jpeg`、`image/png`、`image/webp`、`image/gif`；不符或空檔回 **`400 Bad Request`**（`INVALID_IMAGE_FILE`）。
+  - 單張大小上限 **5 MB**（超限回 **`413 Payload Too Large`**，錯誤碼 `FILE_TOO_LARGE`）。
+  - 單一活動總張數上限 **5 張**（既有張數 + 本次張數 > 5 回 **`400 Bad Request`**，錯誤碼 `IMAGE_LIMIT_EXCEEDED`）。
+- **刪除圖片（`DELETE /api/activities/{activityId}/images/{imageId}`）**：
+  - 需驗證 `X-Host-Code`，同時刪除資料庫紀錄與磁碟實體檔案，成功回 **`204 No Content`**；圖片不存在或不屬於該活動回 **`404 Not Found`**（`IMAGE_NOT_FOUND`）。
+- **列表與詳情整合**：`ActivitySummary` 新增 `imageCount`（張數）；`ActivityDetail` 新增 `images` 陣列（依 `displayOrder` 升冪排序，不含 `storageFilename`）。
+
 ---
 
 ## 6. 前端畫面與使用者流程（UI Scope）
 
 1. **活動大廳（`/`）**：
    - 分類篩選標籤（全部 / 聚餐 / 羽球 / 團購 / 飲料 / 其他）與狀態切換（進行中 / 已結束）。
-   - 活動卡片顯示：分類徽章、標題、團主、目前人數 / 上限進度條、截止時間、狀態標籤。
+   - 活動卡片顯示：分類徽章、標題、團主、目前人數 / 上限進度條、截止時間、狀態標籤、以及「附 N 張菜單圖」提示（當 `imageCount > 0`）。
    - 「+ 發起新活動」按鈕（開啟表單頁或 Modal）。
 2. **開團表單（`/create` 或 Modal）**：
-   - 填寫標題、分類、說明、團主暱稱、上限（可留空）、截止時間（可留空）。
-   - 送出成功後彈出提示框顯示 **`hostCode`**（附一鍵複製按鈕），並自動儲存至 `localStorage`，再導向活動詳情頁。
+   - 填寫標題、分類、說明、團主暱稱、上限（可留空）、截止時間（可留空），並可**選擇多張菜單圖片（最多 5 張、單張 ≤ 5MB，附即時縮圖預覽與移除）**；於飲料/團購分類特別提示可上傳菜單。
+   - 送出時前端自動先建立活動取得 `id` 與 `hostCode`，若有選取圖片則緊接著以 `X-Host-Code` 上傳圖片；完成後彈出提示框顯示 **`hostCode`**（附一鍵複製按鈕），並自動儲存至 `localStorage`，再導向活動詳情頁。
 3. **活動詳情與 +1 頁（`/activities/:id`）**：
    - 顯示活動資訊、進度統計（總數 / 已確認數 / 上限）。
+   - **菜單圖片畫廊與放大燈箱（Lightbox）**：顯示所有附圖縮圖，點擊圖片開啟全螢幕燈箱檢視並支援左右切換（與鍵盤 `ESC` / 方向鍵操作）。
    - **+1 報名表單**（活動 `OPEN` 時啟用）：輸入暱稱、數量、備註；成功後提示並保存 `cancelCode`。
    - **跟團名單列表**：顯示暱稱、數量、備註、確認狀態徽章；若本機有該筆 `cancelCode`（或使用者手動輸入），顯示「取消 +1」按鈕。
-   - **團主管理面板**：自動偵測 `localStorage` 的 `hostCode`（或提供「輸入團主管理碼」入口）；驗證後可在名單每列切換「已確認 / 未確認」，並可點擊「關閉活動」。
+   - **團主管理面板**：自動偵測 `localStorage` 的 `hostCode`（或提供「輸入團主管理碼」入口）；驗證後可在名單每列切換「已確認 / 未確認」、補傳或刪除活動圖片（最多 5 張）、以及點擊「關閉活動」。
 
 ---
 

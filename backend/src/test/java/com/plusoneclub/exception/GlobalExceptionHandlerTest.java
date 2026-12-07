@@ -8,6 +8,8 @@ import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.util.Set;
 
@@ -56,6 +58,24 @@ class GlobalExceptionHandlerTest {
 
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(res.getBody().code()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+    }
+
+    @Test
+    void handleMaxUploadSizeExceeded_returns413FileTooLarge() {
+        ResponseEntity<ErrorResponse> res = handler.handleMaxUploadSizeExceeded(
+                new MaxUploadSizeExceededException(5L * 1024 * 1024));
+
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE);
+        assertThat(res.getBody().code()).isEqualTo(ErrorCode.FILE_TOO_LARGE);
+    }
+
+    @Test
+    void handleMissingPart_returns400InvalidImageFile() {
+        ResponseEntity<ErrorResponse> res = handler.handleMissingPart(
+                new MissingServletRequestPartException("files"));
+
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(res.getBody().code()).isEqualTo(ErrorCode.INVALID_IMAGE_FILE);
     }
 
     @Test

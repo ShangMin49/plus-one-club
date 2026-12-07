@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /**
  * 活動詳情回應 DTO，對應 OpenAPI ActivityDetail。
- * 嚴禁包含 hostCode 與 cancelCode。
+ * 嚴禁包含 hostCode、cancelCode 與 storageFilename。
  */
 public record ActivityDetailResponse(
         UUID id,
@@ -22,17 +22,20 @@ public record ActivityDetailResponse(
         Instant deadline,
         ActivityStatus status,
         int currentCount,
+        int imageCount,
         Instant createdAt,
         Instant updatedAt,
         int confirmedCount,
-        List<RegistrationResponse> registrations
+        List<RegistrationResponse> registrations,
+        List<ActivityImageResponse> images
 ) {
 
     public static ActivityDetailResponse from(
             Activity activity,
             int currentCount,
             int confirmedCount,
-            List<RegistrationResponse> registrations) {
+            List<RegistrationResponse> registrations,
+            List<ActivityImageResponse> images) {
         return new ActivityDetailResponse(
                 activity.getId(),
                 activity.getTitle(),
@@ -43,10 +46,12 @@ public record ActivityDetailResponse(
                 activity.getDeadline(),
                 activity.getStatus(),
                 currentCount,
+                images.size(),
                 activity.getCreatedAt(),
                 activity.getUpdatedAt(),
                 confirmedCount,
-                registrations
+                registrations,
+                images
         );
     }
 }

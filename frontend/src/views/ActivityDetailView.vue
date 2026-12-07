@@ -6,16 +6,24 @@ import {
   closeActivity,
   confirmRegistration,
   createRegistration,
+  deleteActivityImage,
   getActivityDetail,
   getErrorMessage,
+  uploadActivityImages,
 } from '@/api'
 import CategoryBadge from '@/components/CategoryBadge.vue'
 import CodeModal from '@/components/CodeModal.vue'
 import HostPanel from '@/components/HostPanel.vue'
+import ImageGallery from '@/components/ImageGallery.vue'
 import ProgressBar from '@/components/ProgressBar.vue'
 import RegistrationForm from '@/components/RegistrationForm.vue'
 import RegistrationList from '@/components/RegistrationList.vue'
-import type { ActivityDetail, CreateRegistrationRequest, Registration } from '@/types/api'
+import type {
+  ActivityDetail,
+  ActivityImage,
+  CreateRegistrationRequest,
+  Registration,
+} from '@/types/api'
 import { formatDateTime, getStatusLabel, isDeadlinePassed } from '@/utils/format'
 import {
   getAllCancelCodes,
@@ -44,6 +52,8 @@ const actionError = ref<string | null>(null)
 const actionSuccess = ref<string | null>(null)
 const busyRegistrationId = ref<string | null>(null)
 const closingActivity = ref(false)
+const uploadingImages = ref(false)
+const deletingImageId = ref<string | null>(null)
 
 const showCancelCodeModal = ref(false)
 const latestCancelCode = ref('')
@@ -140,7 +150,7 @@ function handleApplyHostCode(code: string): void {
   clearFeedback()
   saveHostCode(activityId.value, code)
   hostCode.value = code
-  actionSuccess.value = '已載入團主管理碼，現在可進行名單確認與活動管理。'
+  actionSuccess.value = '已載入團主管理碼，現在可進行名單確認、圖片管理與活動關閉。'
 }
 
 function handleClearHostCode(): void {
@@ -222,6 +232,44 @@ async function handleRemoveByHost(registration: Registration): Promise<void> {
     return
   }
   await executeCancel(registration, { hostCode: hostCode.value })
+}
+
+async function handleUploadImages(files: File[]): Promise<void> {
+  if (!activity.value || !hostCode.value || files.length === 0) {
+    return
+  }
+  clearFeedback()
+  uploadingImages.value = true
+  try {
+    const uploaded = await uploadActivityImages(activity.value.id, files, hostCode.value)
+    activity.value.images = [...activity.value.images, ...uploaded].sort(
+      (a, b) => a.displayOrder - b.displayOrder,
+    )
+    activity.value.imageCount = activity.value.images.length
+    actionSuccess.value = `已成功上傳 ${uploaded.length} 張活動圖片。`
+  } catch (error) {
+    actionError.value = getErrorMessage(error, '上傳圖片失敗，請檢查檔案限制與團主管理碼')
+  } finally {
+    uploadingImages.value = false
+  }
+}
+
+async function handleDeleteImage(image: ActivityImage): Promise<void> {
+  if (!activity.value || !hostCode.value) {
+    return
+  }
+  clearFeedback()
+  deletingImageId.value = image.id
+  try {
+    await deleteActivityImage(activity.value.id, image.id, hostCode.value)
+    activity.value.images = activity.value.images.filter((item) => item.id !== image.id)
+    activity.value.imageCount = activity.value.images.length
+    actionSuccess.value = `已刪除圖片「${image.originalFilename}」。`
+  } catch (error) {
+    actionError.value = getErrorMessage(error, '刪除圖片失敗，請檢查團主管理碼是否正確')
+  } finally {
+    deletingImageId.value = null
+  }
 }
 
 async function handleCloseActivity(): Promise<void> {
@@ -358,6 +406,14 @@ onMounted(() => {
         />
       </section>
 
+      <!-- 菜單 / 活動圖片畫廊與燈箱 -->
+      <ImageGallery
+        :images="activity.images"
+        :is-host-mode="Boolean(hostCode)"
+        :deleting-image-id="deletingImageId"
+        @delete-image="handleDeleteImage"
+      />
+
       <!-- 操作回饋訊息 -->
       <div
         v-if="actionError"
@@ -390,9 +446,12 @@ onMounted(() => {
         :host-code="hostCode"
         :activity-status="activity.status"
         :closing="closingActivity"
+        :current-image-count="activity.images.length"
+        :uploading-images="uploadingImages"
         @apply-host-code="handleApplyHostCode"
         @clear-host-code="handleClearHostCode"
         @close-activity="handleCloseActivity"
+        @upload-images="handleUploadImages"
       />
 
       <!-- 跟團名單列表 -->

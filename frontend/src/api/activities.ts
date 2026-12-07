@@ -2,6 +2,7 @@ import { apiRequest } from '@/api/client'
 import type {
   ActivityCreatedResponse,
   ActivityDetail,
+  ActivityImage,
   ActivitySummary,
   CancelRegistrationAuth,
   ConfirmRegistrationRequest,
@@ -109,6 +110,50 @@ export function confirmRegistration(
         'X-Host-Code': hostCode,
       },
       body: payload,
+    },
+  )
+}
+
+/**
+ * 8. POST /api/activities/{activityId}/images — 團主上傳活動多張菜單圖片
+ */
+export function uploadActivityImages(
+  activityId: string,
+  files: File[],
+  hostCode: string,
+): Promise<ActivityImage[]> {
+  const formData = new FormData()
+  for (const file of files) {
+    formData.append('files', file)
+  }
+
+  return apiRequest<ActivityImage[]>(
+    `/api/activities/${encodeURIComponent(activityId)}/images`,
+    {
+      method: 'POST',
+      headers: {
+        'X-Host-Code': hostCode,
+      },
+      body: formData,
+    },
+  )
+}
+
+/**
+ * 9. DELETE /api/activities/{activityId}/images/{imageId} — 團主刪除活動圖片
+ */
+export function deleteActivityImage(
+  activityId: string,
+  imageId: string,
+  hostCode: string,
+): Promise<void> {
+  return apiRequest<void>(
+    `/api/activities/${encodeURIComponent(activityId)}/images/${encodeURIComponent(imageId)}`,
+    {
+      method: 'DELETE',
+      headers: {
+        'X-Host-Code': hostCode,
+      },
     },
   )
 }

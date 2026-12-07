@@ -30,6 +30,7 @@ describe('ActivityCard 元件', () => {
       deadline: '2099-12-10T06:30:00Z',
       status: 'OPEN',
       currentCount: 5,
+      imageCount: 2,
       createdAt: '2026-12-07T14:00:00Z',
       updatedAt: '2026-12-07T14:00:00Z',
     }
@@ -41,6 +42,7 @@ describe('ActivityCard 元件', () => {
 
     expect(wrapper.text()).toContain('飲料')
     expect(wrapper.text()).toContain('進行中')
+    expect(wrapper.text()).toContain('附 2 張菜單圖')
     expect(wrapper.text()).toContain('週五下午茶：五十嵐飲料團')
     expect(wrapper.text()).toContain('小明')
     expect(wrapper.text()).toContain('5 / 20 份')
@@ -62,6 +64,7 @@ describe('ActivityCard 元件', () => {
       deadline: null,
       status: 'CLOSED',
       currentCount: 12,
+      imageCount: 0,
       createdAt: '2026-12-07T14:00:00Z',
       updatedAt: '2026-12-07T14:00:00Z',
     }

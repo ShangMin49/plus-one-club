@@ -12,6 +12,8 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.time.Instant;
 import java.util.List;
@@ -87,6 +89,28 @@ public class GlobalExceptionHandler {
         ErrorResponse body = new ErrorResponse(
                 ErrorCode.VALIDATION_ERROR,
                 "請求格式或參數型別錯誤",
+                Instant.now(),
+                null
+        );
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException ex) {
+        ErrorResponse body = new ErrorResponse(
+                ErrorCode.FILE_TOO_LARGE,
+                "上傳檔案大小超過限制（單張上限 5 MB）",
+                Instant.now(),
+                null
+        );
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(body);
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ErrorResponse> handleMissingPart(MissingServletRequestPartException ex) {
+        ErrorResponse body = new ErrorResponse(
+                ErrorCode.INVALID_IMAGE_FILE,
+                "請至少選擇一張圖片檔案",
                 Instant.now(),
                 null
         );

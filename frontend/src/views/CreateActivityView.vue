@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { createActivity, getErrorMessage } from '@/api'
+import { createActivity, getErrorMessage, uploadActivityImages } from '@/api'
 import CodeModal from '@/components/CodeModal.vue'
+import ImageUploader from '@/components/ImageUploader.vue'
 import type { ActivityCategory } from '@/types/api'
 import { CATEGORY_OPTIONS, toIsoUtcString } from '@/utils/format'
 import { saveHostCode } from '@/utils/storage'
@@ -15,16 +16,30 @@ const description = ref('')
 const hostName = ref('')
 const maxCapacityInput = ref<string>('')
 const deadlineInput = ref('')
+const selectedFiles = ref<File[]>([])
 
 const submitting = ref(false)
+const submitStageText = ref('確認開團')
 const errorMessage = ref<string | null>(null)
 
 const createdActivityId = ref<string | null>(null)
 const createdHostCode = ref('')
+const uploadWarning = ref<string | null>(null)
 const showHostCodeModal = ref(false)
+
+const isMenuRecommended = computed(
+  () => category.value === 'DRINKS' || category.value === 'GROUP_BUY',
+)
+
+const imageHintText = computed(() =>
+  isMenuRecommended.value
+    ? '建議上傳菜單圖片方便大家點單（支援多張，單張 5 MB 以內）。'
+    : '可選填上傳菜單、價目表或場地照片，方便跟團者參考。',
+)
 
 async function handleSubmit(): Promise<void> {
   errorMessage.value = null
+  uploadWarning.value = null
   const trimmedTitle = title.value.trim()
   const trimmedHost = hostName.value.trim()
   const trimmedDescription = description.value.trim()
@@ -60,6 +75,7 @@ async function handleSubmit(): Promise<void> {
   const parsedDeadline = toIsoUtcString(deadlineInput.value)
 
   submitting.value = true
+  submitStageText.value = '建立活動中...'
   try {
     const created = await createActivity({
       title: trimmedTitle,
@@ -73,11 +89,22 @@ async function handleSubmit(): Promise<void> {
     saveHostCode(created.id, created.hostCode)
     createdActivityId.value = created.id
     createdHostCode.value = created.hostCode
+
+    if (selectedFiles.value.length > 0) {
+      submitStageText.value = '上傳菜單圖片中...'
+      try {
+        await uploadActivityImages(created.id, selectedFiles.value, created.hostCode)
+      } catch (uploadError) {
+        uploadWarning.value = `活動已建立成功，但圖片上傳失敗（${getErrorMessage(uploadError, '請稍後再試')}）。您可先保存團主管理碼，再前往活動詳情頁的團主管理面板補傳圖片。`
+      }
+    }
+
     showHostCodeModal.value = true
   } catch (error) {
     errorMessage.value = getErrorMessage(error, '建立活動失敗，請稍後再試')
   } finally {
     submitting.value = false
+    submitStageText.value = '確認開團'
   }
 }
 
@@ -226,6 +253,13 @@ function handleModalClose(): void {
         </div>
       </div>
 
+      <ImageUploader
+        v-model="selectedFiles"
+        :disabled="submitting"
+        :hint-text="imageHintText"
+        :highlight-hint="isMenuRecommended"
+      />
+
       <p
         v-if="errorMessage"
         class="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700"
@@ -246,7 +280,7 @@ function handleModalClose(): void {
           class="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
           :disabled="submitting"
         >
-          {{ submitting ? '建立中...' : '確認開團' }}
+          {{ submitting ? submitStageText : '確認開團' }}
         </button>
       </div>
     </form>
@@ -254,9 +288,10 @@ function handleModalClose(): void {
     <CodeModal
       :open="showHostCodeModal"
       title="開團成功！請妥善保存團主管理碼"
-      description="以下管理碼僅在建立時顯示一次，未來用於確認名單、移除報名或關閉活動。"
+      description="以下管理碼僅在建立時顯示一次，未來用於確認名單、管理圖片、移除報名或關閉活動。"
       code-label="一次性團主管理碼（Host Code）"
       :code="createdHostCode"
+      :warning-message="uploadWarning"
       confirm-text="前往活動頁"
       @close="handleModalClose"
     />

@@ -6,9 +6,12 @@ import {
   confirmRegistration,
   createActivity,
   createRegistration,
+  deleteActivityImage,
   getActivityDetail,
   getErrorMessage,
+  getImageFullUrl,
   listActivities,
+  uploadActivityImages,
 } from '@/api'
 
 function createJsonResponse(body: unknown, status = 200): Response {
@@ -171,6 +174,59 @@ describe('activities API client（7 支合約端點）', () => {
     )
     expect(init?.method).toBe('PATCH')
     expect(init?.headers).toMatchObject({ 'X-Host-Code': 'H3K8M1' })
+  })
+
+  it('8. uploadActivityImages 應使用 FormData 附加多筆 files、帶 X-Host-Code 且不手動設 Content-Type', async () => {
+    fetchMock.mockResolvedValueOnce(
+      createJsonResponse(
+        [
+          {
+            id: 'img-1',
+            activityId: 'act-1',
+            originalFilename: 'menu.jpg',
+            contentType: 'image/jpeg',
+            fileSize: 1024,
+            displayOrder: 0,
+            url: '/api/activities/act-1/images/img-1',
+            createdAt: '2026-12-07T14:20:00Z',
+          },
+        ],
+        201,
+      ),
+    )
+
+    const file1 = new File(['a'], 'menu1.jpg', { type: 'image/jpeg' })
+    const file2 = new File(['b'], 'menu2.png', { type: 'image/png' })
+    const uploaded = await uploadActivityImages('act-1', [file1, file2], 'H3K8M1')
+
+    expect(uploaded).toHaveLength(1)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(String(url)).toBe('http://localhost:8080/api/activities/act-1/images')
+    expect(init?.method).toBe('POST')
+    expect(init?.headers).toMatchObject({ 'X-Host-Code': 'H3K8M1' })
+    expect(init?.headers).not.toHaveProperty('Content-Type')
+    expect(init?.body).toBeInstanceOf(FormData)
+    expect((init?.body as FormData).getAll('files')).toHaveLength(2)
+  })
+
+  it('9. deleteActivityImage 應帶入 X-Host-Code 並處理 204 No Content', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    await deleteActivityImage('act-1', 'img-1', 'H3K8M1')
+
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(String(url)).toBe('http://localhost:8080/api/activities/act-1/images/img-1')
+    expect(init?.method).toBe('DELETE')
+    expect(init?.headers).toMatchObject({ 'X-Host-Code': 'H3K8M1' })
+  })
+
+  it('getImageFullUrl 應正確拼接相對路徑並保留完整 URL', () => {
+    expect(getImageFullUrl('/api/activities/act-1/images/img-1')).toBe(
+      'http://localhost:8080/api/activities/act-1/images/img-1',
+    )
+    expect(getImageFullUrl('https://cdn.example.com/menu.jpg')).toBe(
+      'https://cdn.example.com/menu.jpg',
+    )
   })
 
   it('當後端回傳 ErrorResponse 時應拋出 ApiError 並保留錯誤碼與欄位錯誤', async () => {

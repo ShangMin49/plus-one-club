@@ -44,4 +44,20 @@ public class ApiException extends RuntimeException {
     public static ApiException invalidAuthCode() {
         return new ApiException(HttpStatus.FORBIDDEN, ErrorCode.INVALID_AUTH_CODE, "驗證碼缺失或錯誤");
     }
+
+    public static ApiException imageNotFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.IMAGE_NOT_FOUND, "找不到指定的活動圖片");
+    }
+
+    public static ApiException invalidImageFile(String message) {
+        return new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_IMAGE_FILE, message);
+    }
+
+    public static ApiException imageLimitExceeded() {
+        return new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.IMAGE_LIMIT_EXCEEDED, "單一活動最多只能上傳 5 張圖片");
+    }
+
+    public static ApiException fileTooLarge() {
+        return new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, ErrorCode.FILE_TOO_LARGE, "單張圖片大小不可超過 5 MB");
+    }
 }

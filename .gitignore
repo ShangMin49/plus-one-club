@@ -9,7 +9,9 @@ Thumbs.db
 # Backend (Java / Maven)
 backend/target/
 backend/data/
+backend/uploads/
 data/
+uploads/
 *.mv.db
 *.trace.db
 *.log

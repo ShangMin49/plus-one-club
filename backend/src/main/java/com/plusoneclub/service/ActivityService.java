@@ -2,6 +2,7 @@ package com.plusoneclub.service;
 
 import com.plusoneclub.dto.ActivityCreatedResponse;
 import com.plusoneclub.dto.ActivityDetailResponse;
+import com.plusoneclub.dto.ActivityImageResponse;
 import com.plusoneclub.dto.ActivitySummaryResponse;
 import com.plusoneclub.dto.CreateActivityRequest;
 import com.plusoneclub.dto.RegistrationResponse;
@@ -10,6 +11,7 @@ import com.plusoneclub.model.Activity;
 import com.plusoneclub.model.ActivityCategory;
 import com.plusoneclub.model.ActivityStatus;
 import com.plusoneclub.model.Registration;
+import com.plusoneclub.repository.ActivityImageRepository;
 import com.plusoneclub.repository.ActivityRepository;
 import com.plusoneclub.repository.RegistrationRepository;
 import com.plusoneclub.util.CodeGenerator;
@@ -31,16 +33,19 @@ public class ActivityService {
 
     private final ActivityRepository activityRepository;
     private final RegistrationRepository registrationRepository;
+    private final ActivityImageRepository activityImageRepository;
     private final CodeGenerator codeGenerator;
     private final Clock clock;
 
     public ActivityService(
             ActivityRepository activityRepository,
             RegistrationRepository registrationRepository,
+            ActivityImageRepository activityImageRepository,
             CodeGenerator codeGenerator,
             Clock clock) {
         this.activityRepository = activityRepository;
         this.registrationRepository = registrationRepository;
+        this.activityImageRepository = activityImageRepository;
         this.codeGenerator = codeGenerator;
         this.clock = clock;
     }
@@ -73,9 +78,18 @@ public class ActivityService {
             countMap.put(id, total);
         }
 
+        Map<UUID, Integer> imageCountMap = new HashMap<>();
+        for (Object[] row : activityImageRepository.countByActivityIds(activityIds)) {
+            UUID id = (UUID) row[0];
+            int total = ((Number) row[1]).intValue();
+            imageCountMap.put(id, total);
+        }
+
         return activities.stream()
                 .map(activity -> ActivitySummaryResponse.from(
-                        activity, countMap.getOrDefault(activity.getId(), 0)))
+                        activity,
+                        countMap.getOrDefault(activity.getId(), 0),
+                        imageCountMap.getOrDefault(activity.getId(), 0)))
                 .toList();
     }
 
@@ -102,7 +116,7 @@ public class ActivityService {
     }
 
     /**
-     * 取得單一活動詳情、統計數量與報名名單（依報名時間升冪排序）。
+     * 取得單一活動詳情、統計數量、菜單圖片與報名名單（依報名時間升冪排序）。
      */
     @Transactional(readOnly = true)
     public ActivityDetailResponse getActivityDetail(UUID activityId) {
@@ -121,7 +135,14 @@ public class ActivityService {
                 .map(RegistrationResponse::from)
                 .toList();
 
-        return ActivityDetailResponse.from(activity, currentCount, confirmedCount, registrationResponses);
+        List<ActivityImageResponse> imageResponses = activityImageRepository
+                .findByActivityIdOrderByDisplayOrderAscCreatedAtAsc(activityId)
+                .stream()
+                .map(ActivityImageResponse::from)
+                .toList();
+
+        return ActivityDetailResponse.from(
+                activity, currentCount, confirmedCount, registrationResponses, imageResponses);
     }
 
     /**
@@ -143,6 +164,7 @@ public class ActivityService {
         }
 
         int currentCount = registrationRepository.sumQuantityByActivityId(activityId);
-        return ActivitySummaryResponse.from(activity, currentCount);
+        int imageCount = activityImageRepository.countByActivityId(activityId);
+        return ActivitySummaryResponse.from(activity, currentCount, imageCount);
     }
 }

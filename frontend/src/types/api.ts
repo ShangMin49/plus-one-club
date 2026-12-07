@@ -10,6 +10,10 @@ export type ErrorCode =
   | 'VALIDATION_ERROR'
   | 'ACTIVITY_NOT_FOUND'
   | 'REGISTRATION_NOT_FOUND'
+  | 'IMAGE_NOT_FOUND'
+  | 'INVALID_IMAGE_FILE'
+  | 'IMAGE_LIMIT_EXCEEDED'
+  | 'FILE_TOO_LARGE'
   | 'ACTIVITY_CLOSED'
   | 'CAPACITY_EXCEEDED'
   | 'INVALID_AUTH_CODE'
@@ -24,6 +28,17 @@ export interface CreateActivityRequest {
   deadline?: string | null
 }
 
+export interface ActivityImage {
+  id: string
+  activityId: string
+  originalFilename: string
+  contentType: string
+  fileSize: number
+  displayOrder: number
+  url: string
+  createdAt: string
+}
+
 export interface ActivitySummary {
   id: string
   title: string
@@ -34,6 +49,7 @@ export interface ActivitySummary {
   deadline?: string | null
   status: ActivityStatus
   currentCount: number
+  imageCount: number
   createdAt: string
   updatedAt: string
 }
@@ -55,6 +71,7 @@ export interface Registration {
 export interface ActivityDetail extends ActivitySummary {
   confirmedCount: number
   registrations: Registration[]
+  images: ActivityImage[]
 }
 
 export interface CreateRegistrationRequest {

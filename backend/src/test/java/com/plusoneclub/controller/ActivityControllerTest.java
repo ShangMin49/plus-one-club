@@ -3,6 +3,7 @@ package com.plusoneclub.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.plusoneclub.dto.ActivityCreatedResponse;
 import com.plusoneclub.dto.ActivityDetailResponse;
+import com.plusoneclub.dto.ActivityImageResponse;
 import com.plusoneclub.dto.ActivitySummaryResponse;
 import com.plusoneclub.dto.CreateActivityRequest;
 import com.plusoneclub.dto.RegistrationResponse;
@@ -57,7 +58,7 @@ class ActivityControllerTest {
         UUID id = UUID.randomUUID();
         ActivitySummaryResponse summary = new ActivitySummaryResponse(
                 id, "週五下午茶：五十嵐", ActivityCategory.DRINKS, "14:30 結單",
-                "小明", 20, NOW.plusSeconds(3600), ActivityStatus.OPEN, 5, NOW, NOW);
+                "小明", 20, NOW.plusSeconds(3600), ActivityStatus.OPEN, 5, 2, NOW, NOW);
 
         when(activityService.listActivities(ActivityStatus.OPEN, ActivityCategory.DRINKS))
                 .thenReturn(List.of(summary));
@@ -69,6 +70,7 @@ class ActivityControllerTest {
                 .andExpect(jsonPath("$[0].id").value(id.toString()))
                 .andExpect(jsonPath("$[0].title").value("週五下午茶：五十嵐"))
                 .andExpect(jsonPath("$[0].currentCount").value(5))
+                .andExpect(jsonPath("$[0].imageCount").value(2))
                 .andExpect(jsonPath("$[0].hostCode").doesNotExist());
     }
 
@@ -80,7 +82,7 @@ class ActivityControllerTest {
         ActivityCreatedResponse response = new ActivityCreatedResponse(
                 id, request.title(), request.category(), request.description(),
                 request.hostName(), request.maxCapacity(), request.deadline(),
-                ActivityStatus.OPEN, 0, NOW, NOW, "H3K8M1");
+                ActivityStatus.OPEN, 0, 0, NOW, NOW, "H3K8M1");
 
         when(activityService.createActivity(any(CreateActivityRequest.class))).thenReturn(response);
 
@@ -122,11 +124,15 @@ class ActivityControllerTest {
     void getActivityDetail_returnsDetailWithoutSecretCodes() throws Exception {
         UUID activityId = UUID.randomUUID();
         UUID regId = UUID.randomUUID();
+        UUID imgId = UUID.randomUUID();
         RegistrationResponse reg = new RegistrationResponse(
                 regId, activityId, "小華", 2, "四季春微糖去冰", true, NOW);
+        ActivityImageResponse img = new ActivityImageResponse(
+                imgId, activityId, "menu.jpg", "image/jpeg", 2048L, 0,
+                "/api/activities/" + activityId + "/images/" + imgId, NOW);
         ActivityDetailResponse detail = new ActivityDetailResponse(
                 activityId, "週五下午茶", ActivityCategory.DRINKS, "備註",
-                "小明", 10, null, ActivityStatus.OPEN, 2, NOW, NOW, 2, List.of(reg));
+                "小明", 10, null, ActivityStatus.OPEN, 2, 1, NOW, NOW, 2, List.of(reg), List.of(img));
 
         when(activityService.getActivityDetail(activityId)).thenReturn(detail);
 
@@ -134,10 +140,13 @@ class ActivityControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(activityId.toString()))
                 .andExpect(jsonPath("$.currentCount").value(2))
+                .andExpect(jsonPath("$.imageCount").value(1))
                 .andExpect(jsonPath("$.confirmedCount").value(2))
                 .andExpect(jsonPath("$.hostCode").doesNotExist())
                 .andExpect(jsonPath("$.registrations[0].id").value(regId.toString()))
-                .andExpect(jsonPath("$.registrations[0].cancelCode").doesNotExist());
+                .andExpect(jsonPath("$.registrations[0].cancelCode").doesNotExist())
+                .andExpect(jsonPath("$.images[0].id").value(imgId.toString()))
+                .andExpect(jsonPath("$.images[0].storageFilename").doesNotExist());
     }
 
     @Test
@@ -162,7 +171,7 @@ class ActivityControllerTest {
         UUID activityId = UUID.randomUUID();
         ActivitySummaryResponse closed = new ActivitySummaryResponse(
                 activityId, "週五下午茶", ActivityCategory.DRINKS, null,
-                "小明", null, null, ActivityStatus.CLOSED, 3, NOW, NOW);
+                "小明", null, null, ActivityStatus.CLOSED, 3, 1, NOW, NOW);
 
         when(activityService.closeActivity(eq(activityId), eq("H3K8M1"))).thenReturn(closed);
 
