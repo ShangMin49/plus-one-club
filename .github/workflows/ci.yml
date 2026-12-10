@@ -1,0 +1,501 @@
+# =========================================================================
+# Plus One Club — CI 品質驗證與 DevSecOps 資安掃描流程
+#   Stage 1 (CI)       : 後端單元測試 + JaCoCo >=75%、前端型別檢查 + Vitest + Vite Build
+#   Stage 2 (DevSecOps): Gitleaks 密鑰掃描、Trivy 套件 & 容器掃描、Semgrep 原始碼掃描
+#   Gate               : 彙整所有檢查結果，便於 Branch Protection 單一規則把關
+# =========================================================================
+name: CI & Security Pipeline
+
+on:
+  push:
+    branches:
+      - main
+      - "feature/**"
+      - "feat/**"
+      - "fix/**"
+      - "chore/**"
+      - "style/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # -----------------------------------------------------------------------
+  # 1. 後端 CI：Spring Boot 3.4 (Java 21) 編譯、單元測試與 JaCoCo 覆蓋率門檻
+  # -----------------------------------------------------------------------
+  backend-ci:
+    name: Backend Test & Coverage
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Run unit tests and JaCoCo coverage check (>= 75%)
+        run: mvn -B verify
+
+      - name: Summarize JaCoCo coverage report
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          xml_path = "target/site/jacoco/jacoco.xml"
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if not os.path.exists(xml_path) or not summary_path:
+              raise SystemExit(0)
+          tree = ET.parse(xml_path)
+          root = tree.getroot()
+          rows = []
+          for c in root.findall("counter"):
+              ctype = c.attrib["type"]
+              missed = int(c.attrib["missed"])
+              covered = int(c.attrib["covered"])
+              total = missed + covered
+              pct = (covered / total * 100.0) if total else 0.0
+              rows.append(f"| {ctype} | {covered} | {missed} | {pct:.2f}% |")
+          with open(summary_path, "a", encoding="utf-8") as f:
+              f.write("## Backend JaCoCo Coverage Summary\n\n")
+              f.write("| Metric | Covered | Missed | Coverage |\n")
+              f.write("| :--- | ---: | ---: | ---: |\n")
+              f.write("\n".join(rows) + "\n")
+          PY
+
+      - name: Upload JaCoCo & Surefire reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: backend-test-reports
+          path: |
+            backend/target/site/jacoco/
+            backend/target/surefire-reports/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # -----------------------------------------------------------------------
+  # 2. 前端 CI：Vue 3 + TypeScript 型別檢查、Vitest 測試與 Production Build
+  # -----------------------------------------------------------------------
+  frontend-ci:
+    name: Frontend Type-check, Test & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies (clean lockfile install)
+        run: npm ci
+
+      - name: TypeScript type check
+        run: npm run type-check
+
+      - name: Run Vitest unit tests
+        run: npm run test
+
+      - name: Build production bundle
+        run: npm run build
+
+  # -----------------------------------------------------------------------
+  # 3. 資安掃描 — 機敏資訊外洩檢查 (Gitleaks)
+  # -----------------------------------------------------------------------
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (full history)
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks secret scanner
+        run: |
+          mkdir -p reports
+          chmod 777 reports
+          set +e
+          docker run --rm \
+            -v "${{ github.workspace }}:/repo" \
+            --entrypoint sh \
+            ghcr.io/gitleaks/gitleaks:latest \
+            -c "git config --global --add safe.directory /repo && gitleaks git /repo --config /repo/.gitleaks.toml --redact --verbose --report-format json --report-path /repo/reports/gitleaks-report.json"
+          EXIT_CODE=$?
+          set -e
+
+          {
+            echo "## Secret Scan (Gitleaks)"
+            if [ "$EXIT_CODE" -eq 0 ]; then
+              echo "狀態：**通過**（未偵測到外洩的機敏資訊）"
+            else
+              echo "狀態：**失敗**（偵測到疑似機敏資訊，請檢視 Job Log 與 Artifact 中的 \`gitleaks-report.json\`）"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          exit "$EXIT_CODE"
+
+      - name: Upload Gitleaks report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: gitleaks-report
+          path: reports/gitleaks-report.json
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # -----------------------------------------------------------------------
+  # 4. 資安掃描 — 第三方套件漏洞 SCA 與設定檔檢查 (Trivy)
+  # -----------------------------------------------------------------------
+  dependency-scan:
+    name: Dependency & Config Scan (Trivy)
+    needs: [backend-ci]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 21 & restore Maven cache
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Ensure local Maven repository cache is populated
+        working-directory: backend
+        run: mvn -B dependency:go-offline
+
+      - name: Scan dependencies (Maven & npm) for fixable HIGH/CRITICAL CVEs
+        run: |
+          mkdir -p reports
+          chmod 777 reports
+          set +e
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace:ro" \
+            -v "${{ github.workspace }}/reports:/reports" \
+            -v "$HOME/.m2:/root/.m2:ro" \
+            aquasec/trivy:latest fs \
+            --scanners vuln \
+            --offline-scan \
+            --ignorefile /workspace/.trivyignore.yaml \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --skip-dirs /workspace/frontend/node_modules,/workspace/backend/target,/workspace/frontend/dist,/workspace/.git \
+            --format table \
+            --output /reports/trivy-deps.txt \
+            --exit-code 1 \
+            /workspace
+          VULN_EXIT=$?
+          set -e
+
+          cat reports/trivy-deps.txt || true
+          {
+            echo "## Dependency Vulnerability Scan (Trivy SCA)"
+            echo '```text'
+            cat reports/trivy-deps.txt || echo "No report generated."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          exit "$VULN_EXIT"
+
+      - name: Audit Dockerfiles & Compose misconfigurations (Advisory)
+        if: always()
+        run: |
+          mkdir -p reports
+          chmod 777 reports
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace:ro" \
+            -v "${{ github.workspace }}/reports:/reports" \
+            aquasec/trivy:latest fs \
+            --scanners misconfig \
+            --offline-scan \
+            --severity HIGH,CRITICAL \
+            --skip-files /workspace/backend/pom.xml \
+            --skip-dirs /workspace/frontend/node_modules,/workspace/backend/target,/workspace/frontend/dist,/workspace/.git \
+            --format table \
+            --output /reports/trivy-misconfig.txt \
+            --exit-code 0 \
+            /workspace
+
+          {
+            echo "## Infrastructure / Dockerfile Misconfiguration Advisory (Trivy)"
+            echo '```text'
+            cat reports/trivy-misconfig.txt || echo "No misconfigurations found."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Trivy filesystem scan reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: trivy-fs-reports
+          path: reports/trivy-*.txt
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # -----------------------------------------------------------------------
+  # 5. 資安掃描 — 原始碼靜態安全分析 SAST (Semgrep OSS)
+  # -----------------------------------------------------------------------
+  sast-scan:
+    name: SAST Source Scan (Semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Run Semgrep OSS static security analysis
+        run: |
+          mkdir -p reports
+          chmod 777 reports
+          set +e
+          docker run --rm \
+            -v "${{ github.workspace }}:/src" \
+            semgrep/semgrep:latest \
+            semgrep scan \
+            --config p/java \
+            --config p/typescript \
+            --config p/security-audit \
+            --config p/dockerfile \
+            --metrics=off \
+            --exclude backend/target \
+            --exclude frontend/dist \
+            --exclude frontend/node_modules \
+            --exclude reports \
+            --json-output /src/reports/semgrep-report.json \
+            /src
+          SCAN_EXIT=$?
+          set -e
+
+          python3 - <<'PY'
+          import json, os, sys
+
+          report_path = "reports/semgrep-report.json"
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          errors = []
+          warnings = []
+
+          if os.path.exists(report_path):
+              with open(report_path, "r", encoding="utf-8") as f:
+                  data = json.load(f)
+              for item in data.get("results", []):
+                  sev = item.get("extra", {}).get("severity", "INFO").upper()
+                  entry = (
+                      sev,
+                      item.get("path", ""),
+                      item.get("start", {}).get("line", 0),
+                      item.get("check_id", ""),
+                      item.get("extra", {}).get("message", "").replace("\n", " "),
+                  )
+                  if sev == "ERROR":
+                      errors.append(entry)
+                  elif sev == "WARNING":
+                      warnings.append(entry)
+
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as f:
+                  f.write("## SAST Source Scan (Semgrep OSS)\n\n")
+                  f.write(f"- **ERROR（阻斷門檻）**：{len(errors)} 項\n")
+                  f.write(f"- **WARNING（建議修正）**：{len(warnings)} 項\n\n")
+                  findings = errors + warnings[:20]
+                  if findings:
+                      f.write("| Severity | File | Line | Rule | Message |\n")
+                      f.write("| :--- | :--- | ---: | :--- | :--- |\n")
+                      for sev, path, line, rule, msg in findings:
+                          safe_msg = msg[:160].replace("|", "\\|")
+                          f.write(f"| {sev} | `{path}` | {line} | `{rule}` | {safe_msg} |\n")
+                  else:
+                      f.write("未發現高風險安全問題。\n")
+
+          if errors:
+              print(f"Semgrep 偵測到 {len(errors)} 個 ERROR 等級安全漏洞，中斷流程。", file=sys.stderr)
+              sys.exit(1)
+          PY
+
+          if [ "$SCAN_EXIT" -gt 1 ]; then
+            echo "Semgrep 執行發生錯誤，exit code=$SCAN_EXIT" >&2
+            exit "$SCAN_EXIT"
+          fi
+
+      - name: Upload Semgrep report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: semgrep-report
+          path: reports/semgrep-report.json
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # -----------------------------------------------------------------------
+  # 6. Docker Image 建置驗證 + 容器映像檔漏洞掃描 (Trivy Image Scan)
+  # -----------------------------------------------------------------------
+  docker-verify-and-scan:
+    name: Docker Build & Image Scan
+    needs: [backend-ci, frontend-ci]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build backend Docker image (verify only)
+        uses: docker/build-push-action@v7
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          pull: true
+          load: true
+          push: false
+          tags: plus-one-club-backend:ci
+          build-args: |
+            APK_CACHE_BUST=${{ github.run_id }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build frontend Docker image (verify only)
+        uses: docker/build-push-action@v7
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          pull: true
+          load: true
+          push: false
+          tags: plus-one-club-frontend:ci
+          build-args: |
+            VITE_API_BASE_URL=/
+            APK_CACHE_BUST=${{ github.run_id }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+      - name: Scan built Docker images with Trivy (HIGH/CRITICAL fixable CVEs)
+        run: |
+          mkdir -p reports
+          chmod 777 reports
+          set +e
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock:ro \
+            -v "${{ github.workspace }}/reports:/reports" \
+            -v "${{ github.workspace }}/.trivyignore.yaml:/etc/trivy/.trivyignore.yaml:ro" \
+            aquasec/trivy:latest image \
+            --scanners vuln \
+            --ignorefile /etc/trivy/.trivyignore.yaml \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --format table \
+            --output /reports/trivy-image-backend.txt \
+            --exit-code 1 \
+            plus-one-club-backend:ci
+          BE_EXIT=$?
+
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock:ro \
+            -v "${{ github.workspace }}/reports:/reports" \
+            -v "${{ github.workspace }}/.trivyignore.yaml:/etc/trivy/.trivyignore.yaml:ro" \
+            aquasec/trivy:latest image \
+            --scanners vuln \
+            --ignorefile /etc/trivy/.trivyignore.yaml \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --format table \
+            --output /reports/trivy-image-frontend.txt \
+            --exit-code 1 \
+            plus-one-club-frontend:ci
+          FE_EXIT=$?
+          set -e
+
+          {
+            echo "## Docker Image Vulnerability Scan (Trivy)"
+            echo "### Backend Image (\`plus-one-club-backend:ci\`)"
+            echo '```text'
+            cat reports/trivy-image-backend.txt || echo "No report generated."
+            echo '```'
+            echo "### Frontend Image (\`plus-one-club-frontend:ci\`)"
+            echo '```text'
+            cat reports/trivy-image-frontend.txt || echo "No report generated."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$BE_EXIT" -ne 0 ] || [ "$FE_EXIT" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Upload Docker image scan reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: trivy-image-reports
+          path: reports/trivy-image-*.txt
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # -----------------------------------------------------------------------
+  # 7. 總關卡 Gate Job（設定 Branch Protection 時只需勾選此單一檢查即可）
+  # -----------------------------------------------------------------------
+  ci-gate:
+    name: CI Quality & Security Gate
+    needs:
+      - backend-ci
+      - frontend-ci
+      - secret-scan
+      - dependency-scan
+      - sast-scan
+      - docker-verify-and-scan
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all quality and security checks passed
+        run: |
+          RESULTS=(
+            "backend-ci:${{ needs.backend-ci.result }}"
+            "frontend-ci:${{ needs.frontend-ci.result }}"
+            "secret-scan:${{ needs.secret-scan.result }}"
+            "dependency-scan:${{ needs.dependency-scan.result }}"
+            "sast-scan:${{ needs.sast-scan.result }}"
+            "docker-verify-and-scan:${{ needs.docker-verify-and-scan.result }}"
+          )
+
+          FAILED=0
+          {
+            echo "## CI Quality & Security Gate"
+            echo "| Check | Result |"
+            echo "| :--- | :--- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          for item in "${RESULTS[@]}"; do
+            NAME="${item%%:*}"
+            STATUS="${item##*:}"
+            echo "| \`$NAME\` | **$STATUS** |" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$STATUS" != "success" ]; then
+              FAILED=1
+            fi
+          done
+
+          if [ "$FAILED" -ne 0 ]; then
+            echo "部分 CI 或資安掃描未通過，禁止合併或部署。" >&2
+            exit 1
+          fi

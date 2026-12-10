@@ -1,0 +1,321 @@
+# =========================================================================
+# Plus One Club — CD 自動化部署流程（GHCR + GCP WIF + IAP SSH）
+# 觸發條件：
+#   1. main 分支的「CI & Security Pipeline」全數通過（success）後自動觸發
+#   2. 支援手動觸發（workflow_dispatch）用於首次上線或補部署
+# GitHub Environment (production) 需預先設定的 Variables / Secrets：
+#   - vars.GCP_PROJECT_ID   : GCP 專案 ID（例：plus-one-club-prod）
+#   - vars.GCP_ZONE         : GCE VM 所在區域（例：us-west1-b）
+#   - vars.GCP_VM_NAME      : GCE VM 名稱（例：plus-one-club-vm）
+#   - vars.GCP_CD_SA_EMAIL  : GitHub CD 部署用 Service Account Email
+#   - vars.GCP_WIF_PROVIDER : Workload Identity Provider 完整資源路徑
+#   - secrets.DISCORD_WEBHOOK : （選填）部署狀態 Discord 通知 Webhook URL
+# =========================================================================
+name: Deploy to GCP Production
+
+on:
+  workflow_run:
+    workflows: ["CI & Security Pipeline"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-gcp-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+  BACKEND_IMAGE_NAME: ${{ github.repository_owner }}/plus-one-club-backend
+  FRONTEND_IMAGE_NAME: ${{ github.repository_owner }}/plus-one-club-frontend
+
+jobs:
+  # -----------------------------------------------------------------------
+  # 1. 建置正式版 Docker Images、最終 Trivy 把關並推送至 GHCR
+  # -----------------------------------------------------------------------
+  build-and-push:
+    name: Build & Push Images to GHCR
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+      backend_image: ${{ steps.meta.outputs.backend_image }}
+      frontend_image: ${{ steps.meta.outputs.frontend_image }}
+    steps:
+      - name: Checkout target commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Compute lowercase image coordinates
+        id: meta
+        run: |
+          OWNER_LOWER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          TARGET_SHA="${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}"
+          SHORT_SHA="${TARGET_SHA:0:12}"
+          echo "image_tag=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "backend_image=ghcr.io/${OWNER_LOWER}/plus-one-club-backend:${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "frontend_image=ghcr.io/${OWNER_LOWER}/plus-one-club-frontend:${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build backend image locally for pre-push verification
+        uses: docker/build-push-action@v7
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          pull: true
+          load: true
+          push: false
+          tags: ${{ steps.meta.outputs.backend_image }}
+          build-args: |
+            APK_CACHE_BUST=${{ github.run_id }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build frontend image locally for pre-push verification
+        uses: docker/build-push-action@v7
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          pull: true
+          load: true
+          push: false
+          tags: ${{ steps.meta.outputs.frontend_image }}
+          build-args: |
+            VITE_API_BASE_URL=/
+            APK_CACHE_BUST=${{ github.run_id }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+      - name: Final Trivy security gate before push
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock:ro \
+            -v "${{ github.workspace }}/.trivyignore.yaml:/etc/trivy/.trivyignore.yaml:ro" \
+            aquasec/trivy:latest image \
+            --scanners vuln \
+            --ignorefile /etc/trivy/.trivyignore.yaml \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            "${{ steps.meta.outputs.backend_image }}"
+
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock:ro \
+            -v "${{ github.workspace }}/.trivyignore.yaml:/etc/trivy/.trivyignore.yaml:ro" \
+            aquasec/trivy:latest image \
+            --scanners vuln \
+            --ignorefile /etc/trivy/.trivyignore.yaml \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            "${{ steps.meta.outputs.frontend_image }}"
+
+      - name: Push verified backend & frontend images to GHCR
+        run: |
+          OWNER_LOWER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          BACKEND_LATEST="ghcr.io/${OWNER_LOWER}/plus-one-club-backend:latest"
+          FRONTEND_LATEST="ghcr.io/${OWNER_LOWER}/plus-one-club-frontend:latest"
+
+          docker tag "${{ steps.meta.outputs.backend_image }}" "${BACKEND_LATEST}"
+          docker tag "${{ steps.meta.outputs.frontend_image }}" "${FRONTEND_LATEST}"
+
+          # GHCR 偶發網路暫時性錯誤，失敗時重試最多 5 次
+          push_with_retry() {
+            for attempt in 1 2 3 4 5; do
+              if docker push "$1"; then
+                return 0
+              fi
+              echo "docker push $1 失敗（第 ${attempt} 次），${attempt}0 秒後重試"
+              sleep $((attempt * 10))
+            done
+            return 1
+          }
+
+          push_with_retry "${{ steps.meta.outputs.backend_image }}"
+          push_with_retry "${BACKEND_LATEST}"
+          push_with_retry "${{ steps.meta.outputs.frontend_image }}"
+          push_with_retry "${FRONTEND_LATEST}"
+
+      - name: Send Build Failure Notification (Discord)
+        if: failure()
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          WORKFLOW_NAME: ${{ github.workflow }}
+          REF_NAME: ${{ github.ref_name }}
+          ACTOR: ${{ github.actor }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK" ]; then
+            echo "未設定 DISCORD_WEBHOOK Secret，略過 Discord 通知。"
+            exit 0
+          fi
+
+          DESC=$(printf '階段：`build-and-push` 失敗，未進入正式機部署\n分支：`%s`\n觸發者：%s\n[查看執行紀錄](%s)' "$REF_NAME" "$ACTOR" "$RUN_URL")
+          PAYLOAD=$(jq -n \
+            --arg title "${WORKFLOW_NAME} — ❌ 映像檔建置或資安把關失敗" \
+            --arg desc "$DESC" \
+            '{embeds: [{title: $title, description: $desc, color: 15158332}]}')
+
+          curl -fsSL -X POST \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" \
+            "$DISCORD_WEBHOOK"
+
+  # -----------------------------------------------------------------------
+  # 2. 透過 GCP WIF + IAP Tunnel SSH 安全部署至 GCE e2-micro
+  # -----------------------------------------------------------------------
+  deploy-gcp:
+    name: Deploy to GCE e2-micro
+    needs: [build-and-push]
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+      packages: read
+    steps:
+      - name: Checkout target commit (for docker-compose.prod.yml)
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_CD_SA_EMAIL }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Sync production Docker Compose & backup script via IAP SCP
+        run: |
+          gcloud compute scp \
+            --project="${{ vars.GCP_PROJECT_ID }}" \
+            --zone="${{ vars.GCP_ZONE }}" \
+            --tunnel-through-iap \
+            docker/docker-compose.prod.yml \
+            docker/backup-postgres.sh \
+            "${{ vars.GCP_VM_NAME }}:/tmp/"
+
+      - name: Pull images and rolling-restart services on VM via IAP SSH
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          BACKEND_IMAGE: ${{ needs.build-and-push.outputs.backend_image }}
+          FRONTEND_IMAGE: ${{ needs.build-and-push.outputs.frontend_image }}
+        run: |
+          # 以 stdin 傳送短期 GHCR Token，避免出現在遠端指令列或歷程紀錄
+          printf '%s\n' "${GHCR_TOKEN}" | gcloud compute ssh "${{ vars.GCP_VM_NAME }}" \
+            --project="${{ vars.GCP_PROJECT_ID }}" \
+            --zone="${{ vars.GCP_ZONE }}" \
+            --tunnel-through-iap \
+            --command="
+              set -euo pipefail
+              read -r TOKEN
+              if ! command -v docker >/dev/null 2>&1; then
+                echo 'VM 尚未完成初次 Docker 安裝，請稍候 1–2 分鐘後重試。' >&2
+                exit 1
+              fi
+
+              sudo mkdir -p /opt/plus-one-club/docker /opt/plus-one-club/backups
+              sudo mv /tmp/docker-compose.prod.yml /opt/plus-one-club/docker/docker-compose.prod.yml
+              sudo mv /tmp/backup-postgres.sh /opt/plus-one-club/docker/backup-postgres.sh
+              sudo chmod +x /opt/plus-one-club/docker/backup-postgres.sh
+
+              if [ ! -f /opt/plus-one-club/.env.prod ]; then
+                echo '找不到 /opt/plus-one-club/.env.prod，請確認 VM startup script 已完成。' >&2
+                exit 1
+              fi
+
+              echo \"\${TOKEN}\" | sudo docker login ghcr.io -u '${GHCR_USER}' --password-stdin
+              trap 'sudo docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+
+              sudo BACKEND_IMAGE='${BACKEND_IMAGE}' FRONTEND_IMAGE='${FRONTEND_IMAGE}' \
+                docker compose --env-file /opt/plus-one-club/.env.prod \
+                -f /opt/plus-one-club/docker/docker-compose.prod.yml pull
+
+              sudo BACKEND_IMAGE='${BACKEND_IMAGE}' FRONTEND_IMAGE='${FRONTEND_IMAGE}' \
+                docker compose --env-file /opt/plus-one-club/.env.prod \
+                -f /opt/plus-one-club/docker/docker-compose.prod.yml up -d --remove-orphans
+
+              sleep 8
+              sudo docker compose --env-file /opt/plus-one-club/.env.prod \
+                -f /opt/plus-one-club/docker/docker-compose.prod.yml ps
+              sudo docker image prune -f
+            "
+
+      - name: Write Deployment Summary
+        if: always()
+        run: |
+          {
+            echo "## GCP Production Deployment Summary"
+            echo "- **Target Project**: \`${{ vars.GCP_PROJECT_ID }}\`"
+            echo "- **Target VM**: \`${{ vars.GCP_VM_NAME }}\` (\`${{ vars.GCP_ZONE }}\`)"
+            echo "- **Backend Image**: \`${{ needs.build-and-push.outputs.backend_image }}\`"
+            echo "- **Frontend Image**: \`${{ needs.build-and-push.outputs.frontend_image }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Send Discord Notification
+        if: always()
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          JOB_STATUS: ${{ job.status }}
+          WORKFLOW_NAME: ${{ github.workflow }}
+          REF_NAME: ${{ github.ref_name }}
+          ACTOR: ${{ github.actor }}
+          VM_NAME: ${{ vars.GCP_VM_NAME }}
+          VM_ZONE: ${{ vars.GCP_ZONE }}
+          IMAGE_TAG: ${{ needs.build-and-push.outputs.image_tag }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK" ]; then
+            echo "未設定 DISCORD_WEBHOOK Secret，略過 Discord 通知。"
+            exit 0
+          fi
+
+          case "$JOB_STATUS" in
+            success)
+              COLOR=3066993
+              LABEL="✅ 部署成功"
+              ;;
+            cancelled)
+              COLOR=16776960
+              LABEL="⚠️ 部署已取消"
+              ;;
+            *)
+              COLOR=15158332
+              LABEL="❌ 部署失敗 (${JOB_STATUS})"
+              ;;
+          esac
+
+          DESC=$(printf '目標主機：`%s` (`%s`)\n映像檔版本：`%s`\n分支：`%s`\n觸發者：%s\n[查看執行紀錄](%s)' "$VM_NAME" "$VM_ZONE" "$IMAGE_TAG" "$REF_NAME" "$ACTOR" "$RUN_URL")
+          PAYLOAD=$(jq -n \
+            --arg title "${WORKFLOW_NAME} — ${LABEL}" \
+            --arg desc "$DESC" \
+            --argjson color "$COLOR" \
+            '{embeds: [{title: $title, description: $desc, color: $color}]}')
+
+          curl -fsSL -X POST \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" \
+            "$DISCORD_WEBHOOK"

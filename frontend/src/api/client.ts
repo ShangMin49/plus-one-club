@@ -4,6 +4,10 @@ const DEFAULT_API_BASE_URL = 'http://localhost:8080'
 
 export function getApiBaseUrl(): string {
   const configured = import.meta.env.VITE_API_BASE_URL?.trim()
+  if (configured === '/') {
+    // 正式環境透過同源 Nginx 反代 /api/，回傳空字串以使用相對路徑
+    return ''
+  }
   const base = configured && configured.length > 0 ? configured : DEFAULT_API_BASE_URL
   return base.replace(/\/+$/, '')
 }
@@ -54,7 +58,12 @@ function isErrorResponse(value: unknown): value is ErrorResponse {
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', query, headers = {}, body } = options
-  const url = new URL(`${getApiBaseUrl()}${path}`)
+  const baseUrl = getApiBaseUrl()
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`
+  const url =
+    baseUrl === ''
+      ? new URL(normalizedPath, window.location.origin)
+      : new URL(`${baseUrl}${normalizedPath}`)
 
   if (query) {
     for (const [key, value] of Object.entries(query)) {
