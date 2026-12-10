@@ -1,0 +1,93 @@
+# =========================================================================
+# Plus One Club 正式環境專用 Docker Compose
+# 特色：
+#  1. 不對外部網卡開放 PostgreSQL (5432) 與 Backend (8080) 埠口，僅由 Nginx / Cloudflare Tunnel 對外
+#  2. 強制檢查所有正式密碼與允許網域環境變數（未設定即拒絕啟動）
+#  3. 針對 GCE e2-micro (1GB RAM) 記憶體最佳化與容器健康檢查
+# 使用方式（於 GCE e2-micro 拉取 GHCR 預建映像檔，免 VM 本機編譯）：
+#   docker compose --env-file ../.env.prod -f docker-compose.prod.yml pull
+#   docker compose --env-file ../.env.prod -f docker-compose.prod.yml up -d --remove-orphans
+# =========================================================================
+name: plus-one-club-prod
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: plus-one-club-prod-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?請設定 POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?請設定 POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?請設定強密碼 POSTGRES_PASSWORD}
+      TZ: Asia/Taipei
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=128MB"
+      - "-c"
+      - "effective_cache_size=256MB"
+      - "-c"
+      - "work_mem=4MB"
+      - "-c"
+      - "max_connections=40"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    # 請將 <請更新_GITHUB_OWNER> 替換或由 CD / .env.prod 注入實際 GHCR 映像檔座標
+    image: ${BACKEND_IMAGE:-ghcr.io/undead65/plus-one-club-backend:latest}
+    pull_policy: always
+    container_name: plus-one-club-prod-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      JAVA_OPTS: "-Xms128m -Xmx384m -XX:+UseSerialGC"
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_UPLOAD_DIR: /app/uploads
+      APP_ADMIN_CODE: ${APP_ADMIN_CODE:?請設定非預設之正式管理者驗證碼 APP_ADMIN_CODE}
+      APP_TEMPLATE_CREATION_MODE: ${APP_TEMPLATE_CREATION_MODE:-ADMIN_ONLY}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?請設定正式前端網域 CORS_ALLOWED_ORIGINS}
+    volumes:
+      - uploads_data:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+
+  frontend:
+    image: ${FRONTEND_IMAGE:-ghcr.io/undead65/plus-one-club-frontend:latest}
+    pull_policy: always
+    container_name: plus-one-club-prod-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${PUBLIC_HTTP_BIND:-127.0.0.1:8080}:8080"
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.2
+    container_name: plus-one-club-prod-cloudflared
+    restart: unless-stopped
+    depends_on:
+      - frontend
+    environment:
+      # 永久 Named Cloudflare Tunnel Token（由 VM /opt/plus-one-club/.env.prod 注入，切勿提交至 Git）
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?請設定 CLOUDFLARE_TUNNEL_TOKEN}
+    command: ["tunnel", "--no-autoupdate", "run"]
+
+volumes:
+  postgres_data:
+  uploads_data:

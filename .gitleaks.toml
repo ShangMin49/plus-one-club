@@ -1,0 +1,21 @@
+# =========================================================================
+# Gitleaks 機敏資訊外洩掃描設定
+# 繼承官方預設規則，僅針對「本機開發 / 單元測試範本」的佔位字串放行，
+# 避免誤報同時嚴格攔截任何真實 API Key、私鑰與正式環境憑證。
+# =========================================================================
+
+title = "Plus One Club Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "允許本機開發與測試設定中的固定範例佔位字串"
+paths = [
+  '''^frontend/package-lock\.json$''',
+  '''^docs/openapi\.yaml$''',
+]
+regexes = [
+  '''ADMIN123''',
+  '''plusone''',
+]

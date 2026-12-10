@@ -10,12 +10,22 @@ RUN mvn -B -q dependency:go-offline
 COPY src ./src
 RUN mvn -B clean package -DskipTests
 
-# Stage 2: 使用輕量 Eclipse Temurin 21 JRE Alpine 執行應用程式
+# Stage 2: 使用輕量 Eclipse Temurin 21 JRE Alpine 執行應用程式（非 root 硬化）
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
-COPY --from=builder /app/target/plus-one-club-backend-*.jar /app/app.jar
+# 升級 Alpine 套件以套用已發布的 OS 層級安全修補（透過 APK_CACHE_BUST 避免 GHA 快取鎖死舊版套件）
+ARG APK_CACHE_BUST=1
+RUN apk upgrade --no-cache && : "${APK_CACHE_BUST}"
+
+# 建立非 root 執行帳號與上傳目錄
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup \
+    && mkdir -p /app/uploads \
+    && chown -R appuser:appgroup /app/uploads
+
+COPY --from=builder --chown=appuser:appgroup /app/target/plus-one-club-backend-*.jar /app/app.jar
+USER appuser
 
 EXPOSE 8080
-
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+ENV JAVA_OPTS="-Xms128m -Xmx384m -XX:+UseSerialGC"
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]

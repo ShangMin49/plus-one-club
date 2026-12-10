@@ -1,0 +1,20 @@
+# =========================================================================
+# Trivy 風險例外治理清單（Risk Acceptance with Expiration）
+# 原則：
+#   1. 僅針對「跨大版本暫不遷移，且經確認本專案未使用受影響元件」之 CVE 例外放行
+#   2. 每筆例外皆強制設定到期複審日（expired_at），到期後 CI 自動重新攔截提醒升級
+# =========================================================================
+vulnerabilities:
+  - id: CVE-2026-47884
+    expired_at: 2027-06-01
+    statement: >-
+      僅影響 org.springframework:spring-webmvc 6.2.x 的 XsltView 路徑限制（開源修補位於
+      Spring Framework 7.0.9 / Spring Boot 4.x）。本專案為純 JSON REST API，未啟用亦未使用
+      XsltView，暫予例外放行並於 2027-06-01 前重新評估升級 Spring Boot 4.x。
+
+  - id: CVE-2026-47890
+    expired_at: 2027-06-01
+    statement: >-
+      僅影響 org.springframework:spring-webmvc 6.2.x 搭配 View 使用 Server-Sent Events (SSE)
+      情境（開源修補位於 Spring Framework 7.0.9 / Spring Boot 4.x）。本專案未使用 SSE 與
+      View 渲染，暫予例外放行並於 2027-06-01 前重新評估升級 Spring Boot 4.x。
