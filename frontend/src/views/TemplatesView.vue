@@ -353,8 +353,8 @@ onMounted(() => {
     <!-- 頂部標題與新增按鈕 -->
     <section class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
       <div>
-        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">團購範本</h1>
-        <p class="mt-1 text-sm text-slate-600">
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-ink">團購範本</h1>
+        <p class="mt-1.5 text-sm text-muted">
           預先維護常訂店家與菜單圖片，一鍵快速開團並自動檢查是否已有進行中的同款團購。
         </p>
       </div>
@@ -362,7 +362,7 @@ onMounted(() => {
       <button
         v-if="canCreateTemplate"
         type="button"
-        class="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 transition-colors cursor-pointer"
+        class="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-full bg-sage px-5 py-2 text-sm font-semibold text-cream shadow-xs hover:bg-sage-hover transition-colors cursor-pointer"
         @click="openCreateForm"
       >
         <span>+</span>
@@ -371,20 +371,20 @@ onMounted(() => {
     </section>
 
     <!-- 權限模式與管理者驗證區塊 -->
-    <section class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-3">
+    <section class="rounded-3xl border border-warm-border bg-cream p-5 shadow-xs space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <span
-            class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"
+            class="inline-flex items-center rounded-full px-3 py-0.5 text-xs font-semibold"
             :class="
               creationMode === 'ADMIN_ONLY'
-                ? 'bg-slate-100 text-slate-700'
-                : 'bg-emerald-50 text-emerald-700'
+                ? 'bg-sage-mist text-ink'
+                : 'bg-moss-bg text-moss'
             "
           >
             {{ creationMode === 'ADMIN_ONLY' ? '僅限管理者建立模式' : '開放社群建立模式' }}
           </span>
-          <p class="text-xs text-slate-500">
+          <p class="text-xs text-muted">
             {{
               creationMode === 'ADMIN_ONLY'
                 ? '請輸入管理者驗證碼（X-Admin-Code）以新增、編輯或刪除範本。'
@@ -394,12 +394,12 @@ onMounted(() => {
         </div>
         <span
           v-if="adminCode"
-          class="inline-flex items-center gap-2 text-xs font-semibold text-indigo-700"
+          class="inline-flex items-center gap-2 text-xs font-semibold text-sage-hover"
         >
           <span>管理者模式已啟用</span>
           <button
             type="button"
-            class="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+            class="rounded-full border border-warm-border bg-cream px-3 py-1 text-xs font-medium text-muted hover:bg-sage-mist/50 cursor-pointer"
             @click="handleClearAdminCode"
           >
             離開管理模式
@@ -416,11 +416,11 @@ onMounted(() => {
           v-model="adminCodeInput"
           type="password"
           placeholder="輸入管理者驗證碼（僅存於本次分頁工作階段）"
-          class="flex-1 rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          class="flex-1 rounded-full border border-warm-border bg-oat/50 px-4 py-2 text-sm text-ink placeholder:text-subtle focus:bg-cream focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage-soft/50"
         />
         <button
           type="submit"
-          class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer"
+          class="rounded-full bg-ink px-5 py-2 text-sm font-semibold text-cream hover:bg-ink/90 transition-colors cursor-pointer"
         >
           管理者驗證
         </button>
@@ -430,14 +430,14 @@ onMounted(() => {
     <!-- 回饋訊息 -->
     <div
       v-if="feedbackError"
-      class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+      class="rounded-2xl border border-terracotta-border bg-terracotta-bg px-4 py-3 text-sm text-terracotta"
       role="alert"
     >
       {{ feedbackError }}
     </div>
     <div
       v-if="feedbackSuccess"
-      class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+      class="rounded-2xl border border-moss-border bg-moss-bg px-4 py-3 text-sm text-moss font-medium"
       role="status"
     >
       {{ feedbackSuccess }}
@@ -446,15 +446,15 @@ onMounted(() => {
     <!-- 新增 / 編輯範本表單 -->
     <section
       v-if="showForm"
-      class="rounded-2xl border border-indigo-200 bg-white p-5 sm:p-6 shadow-sm space-y-4"
+      class="rounded-3xl border border-sage-soft bg-cream p-6 shadow-sm space-y-4"
     >
       <div class="flex items-center justify-between gap-2">
-        <h2 class="text-lg font-bold text-slate-900">
+        <h2 class="text-lg font-bold text-ink">
           {{ editingTemplate ? `編輯範本：${editingTemplate.name}` : '新增團購範本' }}
         </h2>
         <button
           type="button"
-          class="text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+          class="text-xs font-medium text-muted hover:text-ink cursor-pointer"
           @click="closeForm"
         >
           取消關閉
@@ -470,9 +470,9 @@ onMounted(() => {
           <div>
             <label
               for="template-name"
-              class="block text-sm font-medium text-slate-700 mb-1"
+              class="block text-sm font-medium text-ink mb-1.5"
             >
-              範本名稱 <span class="text-rose-500">*</span>
+              範本名稱 <span class="text-terracotta">*</span>
             </label>
             <input
               id="template-name"
@@ -480,7 +480,7 @@ onMounted(() => {
               type="text"
               maxlength="80"
               placeholder="例如：五十嵐飲料團"
-              class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              class="w-full rounded-2xl border border-warm-border bg-oat/50 px-4 py-2.5 text-sm text-ink focus:bg-cream focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage-soft/50"
               :disabled="formSubmitting"
             />
           </div>
@@ -488,14 +488,14 @@ onMounted(() => {
           <div>
             <label
               for="template-category"
-              class="block text-sm font-medium text-slate-700 mb-1"
+              class="block text-sm font-medium text-ink mb-1.5"
             >
-              分類 <span class="text-rose-500">*</span>
+              分類 <span class="text-terracotta">*</span>
             </label>
             <select
               id="template-category"
               v-model="formCategory"
-              class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              class="w-full rounded-2xl border border-warm-border bg-oat/50 px-4 py-2.5 text-sm text-ink focus:bg-cream focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage-soft/50"
               :disabled="formSubmitting"
             >
               <option
@@ -513,9 +513,9 @@ onMounted(() => {
           <div class="sm:col-span-2">
             <label
               for="template-title"
-              class="block text-sm font-medium text-slate-700 mb-1"
+              class="block text-sm font-medium text-ink mb-1.5"
             >
-              預設活動標題 <span class="text-rose-500">*</span>
+              預設活動標題 <span class="text-terracotta">*</span>
             </label>
             <input
               id="template-title"
@@ -523,7 +523,7 @@ onMounted(() => {
               type="text"
               maxlength="100"
               placeholder="例如：週五下午茶：五十嵐手搖飲"
-              class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              class="w-full rounded-2xl border border-warm-border bg-oat/50 px-4 py-2.5 text-sm text-ink focus:bg-cream focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage-soft/50"
               :disabled="formSubmitting"
             />
           </div>
@@ -531,7 +531,7 @@ onMounted(() => {
           <div>
             <label
               for="template-capacity"
-              class="block text-sm font-medium text-slate-700 mb-1"
+              class="block text-sm font-medium text-ink mb-1.5"
             >
               預設上限（選填）
             </label>
@@ -541,7 +541,7 @@ onMounted(() => {
               type="number"
               min="1"
               placeholder="留空代表無上限"
-              class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              class="w-full rounded-2xl border border-warm-border bg-oat/50 px-4 py-2.5 text-sm text-ink focus:bg-cream focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage-soft/50"
               :disabled="formSubmitting"
             />
           </div>
@@ -550,7 +550,7 @@ onMounted(() => {
         <div>
           <label
             for="template-description"
-            class="block text-sm font-medium text-slate-700 mb-1"
+            class="block text-sm font-medium text-ink mb-1.5"
           >
             預設說明（選填）
           </label>
@@ -560,7 +560,7 @@ onMounted(() => {
             rows="3"
             maxlength="1000"
             placeholder="例如：請備註甜度冰塊，14:30 準時結單！"
-            class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            class="w-full rounded-2xl border border-warm-border bg-oat/50 px-4 py-2.5 text-sm text-ink focus:bg-cream focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage-soft/50"
             :disabled="formSubmitting"
           />
         </div>
@@ -570,14 +570,14 @@ onMounted(() => {
           v-if="editingTemplate && editingTemplate.images.length > 0"
           class="space-y-2"
         >
-          <p class="text-sm font-medium text-slate-700">
+          <p class="text-sm font-medium text-ink">
             既有預設菜單圖片（{{ editingTemplate.images.length }} 張）
           </p>
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
             <div
               v-for="img in editingTemplate.images"
               :key="img.id"
-              class="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
+              class="relative overflow-hidden rounded-2xl border border-warm-border bg-oat/60"
             >
               <img
                 :src="getImageFullUrl(img.url)"
@@ -586,7 +586,7 @@ onMounted(() => {
               />
               <button
                 type="button"
-                class="absolute top-1 right-1 rounded-md bg-rose-600/90 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-700 cursor-pointer"
+                class="absolute top-1.5 right-1.5 rounded-full bg-terracotta/95 px-2.5 py-0.5 text-[11px] font-semibold text-cream hover:bg-terracotta-hover cursor-pointer"
                 :disabled="deletingImageId === img.id"
                 @click="handleDeleteExistingImage(img)"
               >
@@ -605,7 +605,7 @@ onMounted(() => {
 
         <p
           v-if="formError"
-          class="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-sm text-rose-700"
+          class="rounded-2xl border border-terracotta-border bg-terracotta-bg px-4 py-2.5 text-sm text-terracotta"
           role="alert"
         >
           {{ formError }}
@@ -614,14 +614,14 @@ onMounted(() => {
         <div class="flex justify-end gap-2.5">
           <button
             type="button"
-            class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+            class="rounded-full border border-warm-border bg-cream px-5 py-2 text-sm font-medium text-muted hover:bg-sage-mist/50 cursor-pointer"
             @click="closeForm"
           >
             取消
           </button>
           <button
             type="submit"
-            class="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+            class="rounded-full bg-sage px-6 py-2 text-sm font-semibold text-cream hover:bg-sage-hover disabled:opacity-50 cursor-pointer"
             :disabled="formSubmitting"
           >
             {{ formSubmitting ? '儲存中...' : editingTemplate ? '儲存變更' : '建立範本' }}
@@ -637,11 +637,11 @@ onMounted(() => {
     >
       <button
         type="button"
-        class="rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+        class="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
         :class="
           selectedCategory === 'ALL'
-            ? 'border-indigo-600 bg-indigo-600 text-white'
-            : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-700'
+            ? 'border-sage bg-sage text-cream shadow-xs'
+            : 'border-warm-border bg-cream text-muted hover:border-sage-soft hover:text-ink'
         "
         @click="selectedCategory = 'ALL'"
       >
@@ -652,11 +652,11 @@ onMounted(() => {
         v-for="cat in CATEGORY_OPTIONS"
         :key="cat.value"
         type="button"
-        class="rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+        class="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
         :class="
           selectedCategory === cat.value
-            ? 'border-indigo-600 bg-indigo-600 text-white'
-            : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-700'
+            ? 'border-sage bg-sage text-cream shadow-xs'
+            : 'border-warm-border bg-cream text-muted hover:border-sage-soft hover:text-ink'
         "
         @click="selectedCategory = cat.value"
       >
@@ -667,7 +667,7 @@ onMounted(() => {
     <!-- 錯誤 / 載入 / 空狀態 -->
     <div
       v-if="loadError"
-      class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
+      class="rounded-3xl border border-terracotta-border bg-terracotta-bg p-4 text-sm text-terracotta"
       role="alert"
     >
       {{ loadError }}
@@ -680,20 +680,20 @@ onMounted(() => {
       <div
         v-for="n in 4"
         :key="n"
-        class="h-52 rounded-2xl border border-slate-200 bg-white p-5 animate-pulse space-y-3"
+        class="h-52 rounded-3xl border border-warm-border bg-cream p-5 animate-pulse space-y-3"
       >
-        <div class="h-5 w-24 rounded-full bg-slate-200" />
-        <div class="h-6 w-2/3 rounded bg-slate-200" />
-        <div class="h-4 w-full rounded bg-slate-100" />
+        <div class="h-5 w-24 rounded-full bg-sage-mist" />
+        <div class="h-6 w-2/3 rounded-full bg-sage-mist" />
+        <div class="h-4 w-full rounded-full bg-sage-pale" />
       </div>
     </div>
 
     <div
       v-else-if="templates.length === 0"
-      class="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center space-y-3"
+      class="rounded-3xl border border-dashed border-warm-border bg-cream/90 px-6 py-14 text-center space-y-3"
     >
-      <p class="text-base font-semibold text-slate-700">目前尚無符合條件的團購範本</p>
-      <p class="text-sm text-slate-500">
+      <p class="text-base font-semibold text-ink">目前尚無符合條件的團購範本</p>
+      <p class="text-sm text-muted">
         {{
           canCreateTemplate
             ? '點擊右上角「+ 新增團購範本」建立常用店家與菜單！'
@@ -705,12 +705,12 @@ onMounted(() => {
     <!-- 範本卡片列表 -->
     <div
       v-else
-      class="grid grid-cols-1 md:grid-cols-2 gap-4"
+      class="grid grid-cols-1 md:grid-cols-2 gap-5"
     >
       <article
         v-for="tpl in templates"
         :key="tpl.id"
-        class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between gap-4"
+        class="rounded-3xl border border-warm-border bg-cream p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-4"
       >
         <div class="space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -718,7 +718,7 @@ onMounted(() => {
               <CategoryBadge :category="tpl.category" />
               <span
                 v-if="tpl.activeActivityId"
-                class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200"
+                class="inline-flex items-center rounded-full bg-wheat-bg px-3 py-0.5 text-xs font-semibold text-wheat ring-1 ring-inset ring-wheat-border"
               >
                 🔥 進行中
               </span>
@@ -728,14 +728,14 @@ onMounted(() => {
               <template v-if="canManageTemplate(tpl.id)">
                 <button
                   type="button"
-                  class="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:border-indigo-300 hover:text-indigo-700 cursor-pointer"
+                  class="rounded-full border border-warm-border bg-cream px-3 py-1 text-xs font-medium text-muted hover:border-sage-soft hover:text-ink cursor-pointer"
                   @click="openEditForm(tpl)"
                 >
                   編輯
                 </button>
                 <button
                   type="button"
-                  class="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+                  class="rounded-full border border-terracotta-border bg-terracotta-bg px-3 py-1 text-xs font-medium text-terracotta hover:bg-terracotta-border/60 disabled:opacity-50 cursor-pointer"
                   :disabled="busyTemplateId === tpl.id"
                   @click="handleDeleteTemplate(tpl)"
                 >
@@ -745,7 +745,7 @@ onMounted(() => {
               <button
                 v-else-if="creationMode === 'OPEN'"
                 type="button"
-                class="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-500 hover:text-indigo-600 cursor-pointer"
+                class="rounded-full border border-warm-border bg-cream px-3 py-1 text-xs font-medium text-muted hover:text-sage-hover cursor-pointer"
                 @click="openManualCodeInput(tpl.id)"
               >
                 輸入管理碼
@@ -756,24 +756,24 @@ onMounted(() => {
           <!-- OPEN 模式手動輸入單一範本管理碼 -->
           <form
             v-if="manualCodeTargetId === tpl.id"
-            class="flex items-center gap-2 rounded-xl bg-slate-50 p-2.5 border border-slate-200"
+            class="flex items-center gap-2 rounded-2xl bg-oat/80 p-2.5 border border-warm-border"
             @submit.prevent="saveManualTemplateCode(tpl.id)"
           >
             <input
               v-model="manualCodeInput"
               type="text"
               placeholder="輸入 6 碼範本管理碼"
-              class="flex-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs uppercase tracking-wider"
+              class="flex-1 rounded-full border border-warm-border bg-cream px-3 py-1 text-xs uppercase tracking-wider text-ink"
             />
             <button
               type="submit"
-              class="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white cursor-pointer"
+              class="rounded-full bg-sage px-3 py-1 text-xs font-semibold text-cream cursor-pointer"
             >
               套用
             </button>
             <button
               type="button"
-              class="text-xs text-slate-500 cursor-pointer"
+              class="text-xs text-muted cursor-pointer"
               @click="manualCodeTargetId = null"
             >
               取消
@@ -781,15 +781,15 @@ onMounted(() => {
           </form>
 
           <div>
-            <h3 class="text-lg font-bold text-slate-900">{{ tpl.name }}</h3>
-            <p class="text-sm font-medium text-slate-700 mt-0.5">{{ tpl.title }}</p>
+            <h3 class="text-lg font-bold text-ink">{{ tpl.name }}</h3>
+            <p class="text-sm font-medium text-ink/85 mt-0.5">{{ tpl.title }}</p>
             <p
               v-if="tpl.description"
-              class="text-xs text-slate-500 mt-1 line-clamp-2"
+              class="text-xs text-muted mt-1 line-clamp-2 leading-relaxed"
             >
               {{ tpl.description }}
             </p>
-            <p class="text-xs text-slate-400 mt-1">
+            <p class="text-xs text-subtle mt-1.5">
               預設上限：{{ tpl.defaultMaxCapacity ? `${tpl.defaultMaxCapacity} 份` : '無上限' }}
             </p>
           </div>
@@ -803,7 +803,7 @@ onMounted(() => {
               v-for="(img, idx) in tpl.images"
               :key="img.id"
               type="button"
-              class="shrink-0 overflow-hidden rounded-lg border border-slate-200 hover:border-indigo-400 transition-colors cursor-pointer"
+              class="shrink-0 overflow-hidden rounded-xl border border-warm-border hover:border-sage transition-colors cursor-pointer"
               @click="openLightbox(tpl.images, idx)"
             >
               <img
@@ -816,17 +816,17 @@ onMounted(() => {
         </div>
 
         <!-- 底部行動按鈕 -->
-        <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <div class="pt-3.5 border-t border-warm-border/70 flex flex-wrap items-center justify-between gap-2">
           <template v-if="tpl.activeActivityId">
             <RouterLink
               :to="`/activities/${tpl.activeActivityId}`"
-              class="flex-1 text-center rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 transition-colors"
+              class="flex-1 text-center rounded-full bg-moss px-4 py-2 text-sm font-semibold text-cream hover:bg-moss-hover transition-colors"
             >
               前往 +1
             </RouterLink>
             <RouterLink
               :to="`/create?templateId=${tpl.id}&force=1`"
-              class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-indigo-300 hover:text-indigo-700 transition-colors"
+              class="rounded-full border border-warm-border bg-cream px-3.5 py-2 text-xs font-medium text-muted hover:border-sage-soft hover:text-ink transition-colors"
             >
               仍要另開新團
             </RouterLink>
@@ -834,7 +834,7 @@ onMounted(() => {
           <RouterLink
             v-else
             :to="`/create?templateId=${tpl.id}`"
-            class="w-full text-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors"
+            class="w-full text-center rounded-full bg-sage px-4 py-2 text-sm font-semibold text-cream hover:bg-sage-hover transition-colors"
           >
             ⚡ 快速開團
           </RouterLink>

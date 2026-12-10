@@ -1,1 +1,46 @@
 @import "tailwindcss";
+
+@theme {
+  /* 表面與背景 */
+  --color-oat: #F7F5F0;
+  --color-cream: #FDFCF9;
+  --color-sage-mist: #E4E5DC;
+  --color-sage-pale: #EDF0E8;
+  --color-warm-border: #DCDAD1;
+
+  /* 主強調色：莫蘭迪鼠尾草橄欖綠 */
+  --color-sage: #7F8E6B;
+  --color-sage-hover: #6B7A58;
+  --color-sage-soft: #B5C1A5;
+
+  /* 文字階層 */
+  --color-ink: #3E4335;
+  --color-muted: #6F7465;
+  --color-subtle: #94988B;
+
+  /* 狀態色：柔和苔蘚綠 / 莫蘭迪磚紅 / 燕麥暖黃 */
+  --color-moss: #6E8B63;
+  --color-moss-hover: #5C7752;
+  --color-moss-bg: #E9F0E6;
+  --color-moss-border: #C8D9C1;
+
+  --color-terracotta: #C26D63;
+  --color-terracotta-hover: #AA5A50;
+  --color-terracotta-bg: #F7ECEA;
+  --color-terracotta-border: #E5C6C1;
+
+  --color-wheat: #8A713E;
+  --color-wheat-bg: #F6F0DF;
+  --color-wheat-border: #E5D7B4;
+
+  /* 溫潤圓體字型 */
+  --font-sans: "Zen Maru Gothic", "Noto Sans TC", "PingFang TC", "Hiragino Maru Gothic ProN", "Microsoft JhengHei", sans-serif;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-oat);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+}

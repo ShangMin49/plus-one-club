@@ -26,14 +26,14 @@ function openLightbox(index: number): void {
 <template>
   <section
     v-if="images.length > 0"
-    class="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs space-y-4"
+    class="rounded-3xl border border-warm-border bg-cream p-5 sm:p-6 shadow-xs space-y-4"
   >
     <div class="flex items-center justify-between gap-2">
       <div>
-        <h2 class="text-base font-bold text-slate-900">
+        <h2 class="text-base font-bold text-ink">
           菜單 / 活動圖片（{{ images.length }} 張）
         </h2>
-        <p class="text-xs text-slate-500 mt-0.5">點擊圖片可放大檢視並左右切換。</p>
+        <p class="text-xs text-muted mt-0.5">點擊圖片可放大檢視並左右切換。</p>
       </div>
     </div>
 
@@ -41,11 +41,11 @@ function openLightbox(index: number): void {
       <div
         v-for="(image, index) in images"
         :key="image.id"
-        class="group relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
+        class="group relative overflow-hidden rounded-2xl border border-warm-border bg-oat/60"
       >
         <button
           type="button"
-          class="block w-full text-left focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+          class="block w-full text-left focus:outline-none focus:ring-2 focus:ring-sage cursor-pointer"
           @click="openLightbox(index)"
         >
           <img
@@ -54,15 +54,15 @@ function openLightbox(index: number): void {
             loading="lazy"
             class="h-32 w-full object-cover group-hover:scale-105 transition-transform duration-200"
           />
-          <div class="px-2.5 py-1.5 bg-white border-t border-slate-100">
-            <p class="text-[11px] text-slate-600 truncate">{{ image.originalFilename }}</p>
+          <div class="px-2.5 py-2 bg-cream border-t border-warm-border/70">
+            <p class="text-[11px] text-muted truncate">{{ image.originalFilename }}</p>
           </div>
         </button>
 
         <button
           v-if="isHostMode"
           type="button"
-          class="absolute top-1.5 right-1.5 rounded-lg bg-rose-600/90 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-50 transition-colors cursor-pointer"
+          class="absolute top-1.5 right-1.5 rounded-full bg-terracotta/95 px-2.5 py-1 text-[11px] font-semibold text-cream hover:bg-terracotta-hover disabled:opacity-50 transition-colors cursor-pointer"
           :disabled="deletingImageId === image.id"
           aria-label="刪除活動圖片"
           @click.stop="emit('deleteImage', image)"

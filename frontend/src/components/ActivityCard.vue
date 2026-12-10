@@ -18,30 +18,30 @@ const isOpen = computed(() => props.activity.status === 'OPEN')
 <template>
   <RouterLink
     :to="`/activities/${activity.id}`"
-    class="group block rounded-2xl border border-slate-200 bg-white p-5 shadow-xs hover:border-indigo-300 hover:shadow-md transition-all"
+    class="group block rounded-3xl border border-warm-border bg-cream p-5 sm:p-6 shadow-xs hover:border-sage-soft hover:shadow-md hover:-translate-y-0.5 transition-all"
   >
-    <div class="flex items-start justify-between gap-3 mb-3">
+    <div class="flex items-start justify-between gap-3 mb-3.5">
       <div class="flex flex-wrap items-center gap-2">
         <CategoryBadge :category="activity.category" />
         <span
           class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
           :class="
             isOpen
-              ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200'
-              : 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200'
+              ? 'bg-moss-bg text-moss ring-1 ring-inset ring-moss-border'
+              : 'bg-sage-mist/80 text-muted ring-1 ring-inset ring-warm-border'
           "
         >
           {{ statusLabel }}
         </span>
         <span
           v-if="isOpen && expired"
-          class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-200"
+          class="inline-flex items-center rounded-full bg-wheat-bg px-2.5 py-0.5 text-xs font-medium text-wheat ring-1 ring-inset ring-wheat-border"
         >
           已截止
         </span>
         <span
           v-if="activity.imageCount > 0"
-          class="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-200"
+          class="inline-flex items-center rounded-full bg-sage-pale px-2.5 py-0.5 text-xs font-medium text-sage-hover ring-1 ring-inset ring-sage-soft/60"
         >
           附 {{ activity.imageCount }} 張菜單圖
         </span>
@@ -49,20 +49,20 @@ const isOpen = computed(() => props.activity.status === 'OPEN')
     </div>
 
     <h3
-      class="text-lg font-bold text-slate-900 group-hover:text-indigo-600 transition-colors line-clamp-2 mb-1.5"
+      class="text-lg font-bold text-ink group-hover:text-sage-hover transition-colors line-clamp-2 mb-1.5"
     >
       {{ activity.title }}
     </h3>
 
     <p
       v-if="activity.description"
-      class="text-sm text-slate-600 line-clamp-2 mb-4"
+      class="text-sm text-muted line-clamp-2 mb-4 leading-relaxed"
     >
       {{ activity.description }}
     </p>
     <p
       v-else
-      class="text-sm text-slate-400 italic mb-4"
+      class="text-sm text-subtle italic mb-4"
     >
       尚無補充說明
     </p>
@@ -73,8 +73,8 @@ const isOpen = computed(() => props.activity.status === 'OPEN')
       class="mb-4"
     />
 
-    <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 text-xs text-slate-500">
-      <span>團主：<strong class="text-slate-700 font-medium">{{ activity.hostName }}</strong></span>
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-3.5 border-t border-warm-border/70 text-xs text-muted">
+      <span>團主：<strong class="text-ink font-medium">{{ activity.hostName }}</strong></span>
       <span>截止：{{ formatDateTime(activity.deadline) }}</span>
     </div>
   </RouterLink>

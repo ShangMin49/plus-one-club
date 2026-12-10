@@ -12,7 +12,7 @@ const meta = computed(() => getCategoryMeta(props.category))
 
 <template>
   <span
-    class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium"
+    class="inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-medium tracking-wide"
     :class="meta.badgeClass"
   >
     {{ meta.label }}

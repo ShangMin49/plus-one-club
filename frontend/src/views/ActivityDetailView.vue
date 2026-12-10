@@ -328,7 +328,7 @@ onMounted(() => {
     <div>
       <RouterLink
         to="/"
-        class="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-indigo-600"
+        class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-sage-hover transition-colors"
       >
         ← 返回活動大廳
       </RouterLink>
@@ -337,24 +337,24 @@ onMounted(() => {
     <!-- 載入中 -->
     <div
       v-if="loading && !activity"
-      class="rounded-2xl border border-slate-200 bg-white p-6 animate-pulse space-y-4"
+      class="rounded-3xl border border-warm-border bg-cream p-6 animate-pulse space-y-4"
     >
-      <div class="h-6 w-28 rounded-full bg-slate-200" />
-      <div class="h-8 w-2/3 rounded bg-slate-200" />
-      <div class="h-4 w-full rounded bg-slate-100" />
-      <div class="h-3 w-full rounded-full bg-slate-200" />
+      <div class="h-6 w-28 rounded-full bg-sage-mist" />
+      <div class="h-8 w-2/3 rounded-full bg-sage-mist" />
+      <div class="h-4 w-full rounded-full bg-sage-pale" />
+      <div class="h-3 w-full rounded-full bg-sage-mist" />
     </div>
 
     <!-- 載入錯誤 -->
     <div
       v-else-if="loadError"
-      class="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center space-y-3"
+      class="rounded-3xl border border-terracotta-border bg-terracotta-bg p-6 text-center space-y-3"
       role="alert"
     >
-      <p class="text-base font-semibold text-rose-800">{{ loadError }}</p>
+      <p class="text-base font-semibold text-terracotta">{{ loadError }}</p>
       <RouterLink
         to="/"
-        class="inline-flex rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+        class="inline-flex rounded-full bg-sage px-5 py-2 text-sm font-semibold text-cream hover:bg-sage-hover transition-colors"
       >
         回到活動大廳
       </RouterLink>
@@ -363,23 +363,23 @@ onMounted(() => {
     <!-- 活動主內容 -->
     <template v-else-if="activity">
       <!-- 活動資訊與進度統計 -->
-      <section class="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs space-y-5">
+      <section class="rounded-3xl border border-warm-border bg-cream p-5 sm:p-7 shadow-xs space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2">
             <CategoryBadge :category="activity.category" />
             <span
-              class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
+              class="inline-flex items-center rounded-full px-3 py-0.5 text-xs font-medium"
               :class="
                 activity.status === 'OPEN'
-                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200'
-                  : 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200'
+                  ? 'bg-moss-bg text-moss ring-1 ring-inset ring-moss-border'
+                  : 'bg-sage-mist/80 text-muted ring-1 ring-inset ring-warm-border'
               "
             >
               {{ getStatusLabel(activity.status) }}
             </span>
             <span
               v-if="activity.status === 'OPEN' && isExpired"
-              class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-200"
+              class="inline-flex items-center rounded-full bg-wheat-bg px-3 py-0.5 text-xs font-medium text-wheat ring-1 ring-inset ring-wheat-border"
             >
               已逾截止時間
             </span>
@@ -387,7 +387,7 @@ onMounted(() => {
 
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer"
+            class="inline-flex items-center gap-1.5 rounded-full border border-sage-soft bg-sage-pale px-4 py-1.5 text-xs font-semibold text-sage-hover hover:bg-sage-mist transition-colors cursor-pointer"
             @click="handleShareActivity"
           >
             <span>{{ copiedShareLink ? '已複製連結！' : '分享活動' }}</span>
@@ -395,37 +395,37 @@ onMounted(() => {
         </div>
 
         <div class="space-y-2">
-          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-ink">
             {{ activity.title }}
           </h1>
           <p
             v-if="activity.description"
-            class="text-sm sm:text-base text-slate-600 whitespace-pre-line leading-relaxed"
+            class="text-sm sm:text-base text-muted whitespace-pre-line leading-relaxed"
           >
             {{ activity.description }}
           </p>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
-            <p class="text-xs text-slate-500">目前已報名總數</p>
-            <p class="mt-1 text-2xl font-bold text-slate-900">
+          <div class="rounded-2xl bg-oat border border-warm-border p-4">
+            <p class="text-xs text-muted">目前已報名總數</p>
+            <p class="mt-1 text-2xl font-bold text-ink">
               {{ activity.currentCount }}
-              <span class="text-xs font-normal text-slate-500">
+              <span class="text-xs font-normal text-muted">
                 / {{ activity.maxCapacity ?? '無上限' }}
               </span>
             </p>
           </div>
-          <div class="rounded-xl bg-emerald-50/70 border border-emerald-200 p-3.5">
-            <p class="text-xs text-emerald-700">團主已確認數</p>
-            <p class="mt-1 text-2xl font-bold text-emerald-800">
+          <div class="rounded-2xl bg-moss-bg/85 border border-moss-border p-4">
+            <p class="text-xs text-moss font-medium">團主已確認數</p>
+            <p class="mt-1 text-2xl font-bold text-moss">
               {{ activity.confirmedCount }}
             </p>
           </div>
-          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
-            <p class="text-xs text-slate-500">團主 / 截止時間</p>
-            <p class="mt-1 text-sm font-semibold text-slate-900">{{ activity.hostName }}</p>
-            <p class="text-xs text-slate-500">{{ formatDateTime(activity.deadline) }}</p>
+          <div class="rounded-2xl bg-oat border border-warm-border p-4">
+            <p class="text-xs text-muted">團主 / 截止時間</p>
+            <p class="mt-1 text-sm font-semibold text-ink">{{ activity.hostName }}</p>
+            <p class="text-xs text-muted">{{ formatDateTime(activity.deadline) }}</p>
           </div>
         </div>
 
@@ -447,14 +447,14 @@ onMounted(() => {
       <!-- 操作回饋訊息 -->
       <div
         v-if="actionError"
-        class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+        class="rounded-2xl border border-terracotta-border bg-terracotta-bg px-4 py-3 text-sm text-terracotta"
         role="alert"
       >
         {{ actionError }}
       </div>
       <div
         v-if="actionSuccess"
-        class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+        class="rounded-2xl border border-moss-border bg-moss-bg px-4 py-3 text-sm text-moss font-medium"
         role="status"
       >
         {{ actionSuccess }}
