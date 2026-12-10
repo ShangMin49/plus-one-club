@@ -5,6 +5,7 @@ package com.plusoneclub.model;
  */
 public enum ActivityCategory {
     DINING,
+    MEAL,
     BADMINTON,
     GROUP_BUY,
     DRINKS,

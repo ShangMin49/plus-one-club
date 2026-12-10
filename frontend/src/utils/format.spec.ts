@@ -11,6 +11,7 @@ import {
 describe('format 工具函式', () => {
   it('應回傳正確的分類標籤與狀態文字', () => {
     expect(getCategoryMeta('DINING').label).toBe('聚餐')
+    expect(getCategoryMeta('MEAL').label).toBe('餐點')
     expect(getCategoryMeta('BADMINTON').label).toBe('羽球')
     expect(getCategoryMeta('GROUP_BUY').label).toBe('團購')
     expect(getCategoryMeta('DRINKS').label).toBe('飲料')

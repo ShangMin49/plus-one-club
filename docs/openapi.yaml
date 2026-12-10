@@ -727,6 +727,7 @@ components:
       type: string
       enum:
         - DINING
+        - MEAL
         - BADMINTON
         - GROUP_BUY
         - DRINKS

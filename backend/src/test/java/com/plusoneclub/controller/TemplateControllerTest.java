@@ -222,4 +222,32 @@ class TemplateControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("TEMPLATE_NOT_FOUND"));
     }
+
+    @Test
+    void mealCategory_listAndCreateTemplate_supported() throws Exception {
+        UUID templateId = UUID.randomUUID();
+        CreateTemplateRequest request = new CreateTemplateRequest(
+                "梁社漢便當團", "週三午餐：梁社漢排骨", ActivityCategory.MEAL, "11:00 結單", 20);
+        ActivityTemplateCreatedResponse created = new ActivityTemplateCreatedResponse(
+                templateId, request.name(), request.title(), ActivityCategory.MEAL, request.description(),
+                request.defaultMaxCapacity(), null, List.of(), NOW, NOW, null);
+        ActivityTemplateResponse listed = new ActivityTemplateResponse(
+                templateId, request.name(), request.title(), ActivityCategory.MEAL, request.description(),
+                request.defaultMaxCapacity(), null, List.of(), NOW, NOW);
+
+        when(templateService.createTemplate(any(CreateTemplateRequest.class), eq("ADMIN123")))
+                .thenReturn(created);
+        when(templateService.listTemplates(ActivityCategory.MEAL)).thenReturn(List.of(listed));
+
+        mockMvc.perform(post("/api/templates")
+                        .header("X-Admin-Code", "ADMIN123")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.category").value("MEAL"));
+
+        mockMvc.perform(get("/api/templates").param("category", "MEAL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].category").value("MEAL"));
+    }
 }

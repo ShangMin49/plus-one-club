@@ -161,4 +161,26 @@ describe('ActivityDetailView 頁面', () => {
     })
     expect(wrapper.text()).toContain('Z9Y8X7')
   })
+
+  it('點擊「分享活動」按鈕應複製純淨活動連結（不含 hostCode）並顯示成功回饋', async () => {
+    saveHostCode('act-1', 'H3K8M1')
+    const writeTextMock = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+
+    const wrapper = await mountPage()
+    const shareBtn = wrapper.findAll('button').find((btn) => btn.text().includes('分享活動'))
+    expect(shareBtn).toBeDefined()
+
+    await shareBtn!.trigger('click')
+    await flushPromises()
+
+    expect(writeTextMock).toHaveBeenCalledTimes(1)
+    const copiedUrl = writeTextMock.mock.calls[0][0]
+    expect(copiedUrl).toMatch(/\/activities\/act-1$/)
+    expect(copiedUrl).not.toContain('H3K8M1')
+    expect(wrapper.text()).toContain('已複製活動分享連結')
+  })
 })
