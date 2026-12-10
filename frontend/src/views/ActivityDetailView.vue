@@ -25,6 +25,7 @@ import type {
   Registration,
 } from '@/types/api'
 import { formatDateTime, getStatusLabel, isDeadlinePassed } from '@/utils/format'
+import { buildActivityShareUrl, copyTextToClipboard } from '@/utils/share'
 import {
   getAllCancelCodes,
   getHostCode,
@@ -57,6 +58,7 @@ const deletingImageId = ref<string | null>(null)
 
 const showCancelCodeModal = ref(false)
 const latestCancelCode = ref('')
+const copiedShareLink = ref(false)
 
 const isExpired = computed(() => isDeadlinePassed(activity.value?.deadline))
 
@@ -107,6 +109,24 @@ function syncLocalCodes(): void {
 function clearFeedback(): void {
   actionError.value = null
   actionSuccess.value = null
+}
+
+async function handleShareActivity(): Promise<void> {
+  if (!activity.value) {
+    return
+  }
+  clearFeedback()
+  const shareUrl = buildActivityShareUrl(activity.value.id)
+  const ok = await copyTextToClipboard(shareUrl)
+  if (ok) {
+    copiedShareLink.value = true
+    actionSuccess.value = '已複製活動分享連結，可直接貼到群組邀請大家 +1！'
+    window.setTimeout(() => {
+      copiedShareLink.value = false
+    }, 2000)
+  } else {
+    actionError.value = '無法自動存取剪貼簿，請手動複製瀏覽器網址列。'
+  }
 }
 
 async function fetchDetail(): Promise<void> {
@@ -344,24 +364,34 @@ onMounted(() => {
     <template v-else-if="activity">
       <!-- 活動資訊與進度統計 -->
       <section class="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs space-y-5">
-        <div class="flex flex-wrap items-center gap-2">
-          <CategoryBadge :category="activity.category" />
-          <span
-            class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
-            :class="
-              activity.status === 'OPEN'
-                ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200'
-                : 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200'
-            "
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <CategoryBadge :category="activity.category" />
+            <span
+              class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
+              :class="
+                activity.status === 'OPEN'
+                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200'
+                  : 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200'
+              "
+            >
+              {{ getStatusLabel(activity.status) }}
+            </span>
+            <span
+              v-if="activity.status === 'OPEN' && isExpired"
+              class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-200"
+            >
+              已逾截止時間
+            </span>
+          </div>
+
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer"
+            @click="handleShareActivity"
           >
-            {{ getStatusLabel(activity.status) }}
-          </span>
-          <span
-            v-if="activity.status === 'OPEN' && isExpired"
-            class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-200"
-          >
-            已逾截止時間
-          </span>
+            <span>{{ copiedShareLink ? '已複製連結！' : '分享活動' }}</span>
+          </button>
         </div>
 
         <div class="space-y-2">

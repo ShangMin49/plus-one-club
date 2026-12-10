@@ -136,6 +136,20 @@ class ActivityServiceTest {
     }
 
     @Test
+    void listActivities_byMealCategory_usesCategoryQuery() {
+        Activity a1 = sampleActivity(UUID.randomUUID(), ActivityStatus.OPEN, ActivityCategory.MEAL);
+        when(activityRepository.findByCategoryOrderByCreatedAtDesc(ActivityCategory.MEAL))
+                .thenReturn(List.of(a1));
+        when(registrationRepository.sumQuantityByActivityIds(List.of(a1.getId()))).thenReturn(List.of());
+        when(activityImageRepository.countByActivityIds(List.of(a1.getId()))).thenReturn(List.of());
+
+        List<ActivitySummaryResponse> result = activityService.listActivities(null, ActivityCategory.MEAL);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).category()).isEqualTo(ActivityCategory.MEAL);
+    }
+
+    @Test
     void createActivity_generatesHostCodeAndReturnsCreatedResponse() {
         CreateActivityRequest request = new CreateActivityRequest(
                 " 週五下午茶 ", ActivityCategory.DRINKS, "14:30 結單", " 小明 ", 10, FIXED_NOW.plusSeconds(3600));

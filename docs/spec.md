@@ -81,7 +81,7 @@ plus-one-club/
 | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | PK, NOT NULL | 活動唯一識別碼 |
 | `title` | `VARCHAR(100)` | NOT NULL | 活動標題（例：「週五下午茶：五十嵐」） |
-| `category` | `VARCHAR(20)` | NOT NULL | 分類：`DINING` / `BADMINTON` / `GROUP_BUY` / `DRINKS` / `OTHER` |
+| `category` | `VARCHAR(20)` | NOT NULL | 分類：`DINING` / `MEAL` / `BADMINTON` / `GROUP_BUY` / `DRINKS` / `OTHER` |
 | `description` | `TEXT` | NULL | 活動說明（地點、費用、匯款資訊等） |
 | `host_name` | `VARCHAR(50)` | NOT NULL | 團主暱稱 |
 | `host_code` | `VARCHAR(32)` | NOT NULL | 系統產生的團主管理碼（6 碼大寫英數），**僅建立時回傳一次，列表與詳情 API 不可外洩** |
@@ -125,7 +125,7 @@ plus-one-club/
 | `id` | `UUID` | PK, NOT NULL | 範本唯一識別碼 |
 | `name` | `VARCHAR(80)` | NOT NULL | 範本名稱（例：「五十嵐飲料團」） |
 | `title` | `VARCHAR(100)` | NOT NULL | 預設活動標題 |
-| `category` | `VARCHAR(20)` | NOT NULL | 預設分類（`DINING` / `BADMINTON` / `GROUP_BUY` / `DRINKS` / `OTHER`） |
+| `category` | `VARCHAR(20)` | NOT NULL | 預設分類（`DINING` / `MEAL` / `BADMINTON` / `GROUP_BUY` / `DRINKS` / `OTHER`） |
 | `description` | `TEXT` | NULL | 預設活動說明 |
 | `default_max_capacity` | `INTEGER` | NULL | 預設名額上限（選填，若有值 `>= 1`） |
 | `manage_code` | `VARCHAR(32)` | NOT NULL | 6 碼大寫英數範本管理碼（`OPEN` 模式建立時回傳一次；列表與詳情 API 嚴禁外洩） |
@@ -188,7 +188,7 @@ plus-one-club/
 
 ### 5.7 活動多張圖片上傳、檢視與刪除（Menu Images）
 
-- **適用分類**：所有活動分類皆可上傳圖片（如菜單、價目表、場地照），前端於 `DRINKS` / `GROUP_BUY` 分類特別提示可上傳菜單。
+- **適用分類**：所有活動分類皆可上傳圖片（如菜單、價目表、場地照），前端於 `MEAL` / `DRINKS` / `GROUP_BUY` 分類特別提示可上傳菜單。
 - **儲存機制**：檔案儲存於伺服器磁碟（`app.upload-dir`，預設 `./uploads`；Docker `prod` 掛載 `uploads_data:/app/uploads`），資料庫 `activity_images` 僅存 Metadata，API 透過 `GET /api/activities/{activityId}/images/{imageId}` 提供圖片串流並附帶 `Cache-Control`。
 - **上傳限制（`POST /api/activities/{activityId}/images`）**：
   - 需驗證 `X-Host-Code`，錯誤或缺失回 **`403 Forbidden`**（`INVALID_AUTH_CODE`）。
@@ -220,14 +220,14 @@ plus-one-club/
 ## 6. 前端畫面與使用者流程（UI Scope）
 
 1. **活動大廳（`/`）**：
-   - 分類篩選標籤（全部 / 聚餐 / 羽球 / 團購 / 飲料 / 其他）與狀態切換（進行中 / 已結束）。
+   - 分類篩選標籤（全部 / 聚餐 / 餐點 / 羽球 / 團購 / 飲料 / 其他）與狀態切換（進行中 / 已結束）。
    - 活動卡片顯示：分類徽章、標題、團主、目前人數 / 上限進度條、截止時間、狀態標籤、以及「附 N 張菜單圖」提示（當 `imageCount > 0`）。
    - 「+ 發起新活動」按鈕（開啟表單頁或 Modal）。
 2. **開團表單（`/create` 或 Modal）**：
-   - 填寫標題、分類、說明、團主暱稱、上限（可留空）、截止時間（可留空），並可**選擇多張菜單圖片（最多 5 張、單張 ≤ 5MB，附即時縮圖預覽與移除）**；於飲料/團購分類特別提示可上傳菜單。
-   - 送出時前端自動先建立活動取得 `id` 與 `hostCode`，若有選取圖片則緊接著以 `X-Host-Code` 上傳圖片；完成後彈出提示框顯示 **`hostCode`**（附一鍵複製按鈕），並自動儲存至 `localStorage`，再導向活動詳情頁。
+   - 填寫標題、分類、說明、團主暱稱、上限（可留空）、截止時間（可留空），並可**選擇多張菜單圖片（最多 5 張、單張 ≤ 5MB，附即時縮圖預覽與移除）**；於餐點/飲料/團購分類特別提示可上傳菜單。
+   - 送出時前端自動先建立活動取得 `id` 與 `hostCode`，若有選取圖片則緊接著以 `X-Host-Code` 上傳圖片；完成後彈出提示框顯示 **`hostCode`**（附一鍵複製按鈕），並顯示**純淨活動分享連結（`<origin>/activities/<id>`，嚴禁包含 `hostCode`）**與「複製活動連結」、「複製揪團邀請文案」按鈕，同時自動儲存 `hostCode` 至 `localStorage`，再導向活動詳情頁。
 3. **活動詳情與 +1 頁（`/activities/:id`）**：
-   - 顯示活動資訊、進度統計（總數 / 已確認數 / 上限）。
+   - 顯示活動資訊、進度統計（總數 / 已確認數 / 上限），頁首提供「分享活動」一鍵複製連結按鈕（純淨 `/activities/:id`，不含 `hostCode`）。
    - **菜單圖片畫廊與放大燈箱（Lightbox）**：顯示所有附圖縮圖，點擊圖片開啟全螢幕燈箱檢視並支援左右切換（與鍵盤 `ESC` / 方向鍵操作）。
    - **+1 報名表單**（活動 `OPEN` 時啟用）：輸入暱稱、數量、備註；成功後提示並保存 `cancelCode`。
    - **跟團名單列表**：顯示暱稱、數量、備註、確認狀態徽章；若本機有該筆 `cancelCode`（或使用者手動輸入），顯示「取消 +1」按鈕。

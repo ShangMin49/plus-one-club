@@ -102,5 +102,31 @@ describe('CreateActivityView 套用範本與防重複開團', () => {
       }),
     )
     expect(wrapper.text()).toContain('H3K8M1')
+    expect(wrapper.text()).toContain('/activities/act-new')
+    expect(wrapper.text()).toContain('複製活動連結')
+    expect(wrapper.text()).toContain('複製揪團邀請文案')
+  })
+
+  it('選擇 MEAL（餐點）分類時應顯示建議上傳菜單圖片提示', async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: { template: '<div />' } },
+        { path: '/templates', component: { template: '<div />' } },
+        { path: '/create', component: CreateActivityView },
+        { path: '/activities/:id', component: { template: '<div />' } },
+      ],
+    })
+    await router.push('/create')
+    await router.isReady()
+
+    const wrapper = mount(CreateActivityView, {
+      global: { plugins: [router] },
+    })
+    await flushPromises()
+
+    await wrapper.find('#activity-category').setValue('MEAL')
+    expect(wrapper.text()).toContain('餐點')
+    expect(wrapper.text()).toContain('建議上傳菜單圖片方便大家點單')
   })
 })

@@ -2,7 +2,7 @@
  * 與 docs/openapi.yaml 100% 對應的 API 型別定義
  */
 
-export type ActivityCategory = 'DINING' | 'BADMINTON' | 'GROUP_BUY' | 'DRINKS' | 'OTHER'
+export type ActivityCategory = 'DINING' | 'MEAL' | 'BADMINTON' | 'GROUP_BUY' | 'DRINKS' | 'OTHER'
 
 export type ActivityStatus = 'OPEN' | 'CLOSED'
 

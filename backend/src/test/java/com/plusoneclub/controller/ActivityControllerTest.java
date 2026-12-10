@@ -224,6 +224,34 @@ class ActivityControllerTest {
     }
 
     @Test
+    void mealCategory_createAndList_supportedEndToEnd() throws Exception {
+        UUID id = UUID.randomUUID();
+        CreateActivityRequest request = new CreateActivityRequest(
+                "週三午餐：梁社漢排骨便當", ActivityCategory.MEAL, "11:00 結單", "小明", 15, null);
+        ActivityCreatedResponse created = new ActivityCreatedResponse(
+                id, request.title(), ActivityCategory.MEAL, request.description(),
+                request.hostName(), request.maxCapacity(), null,
+                ActivityStatus.OPEN, 0, 0, null, NOW, NOW, "MEAL01");
+        ActivitySummaryResponse summary = new ActivitySummaryResponse(
+                id, request.title(), ActivityCategory.MEAL, request.description(),
+                request.hostName(), request.maxCapacity(), null,
+                ActivityStatus.OPEN, 0, 0, null, NOW, NOW);
+
+        when(activityService.createActivity(any(CreateActivityRequest.class))).thenReturn(created);
+        when(activityService.listActivities(null, ActivityCategory.MEAL)).thenReturn(List.of(summary));
+
+        mockMvc.perform(post("/api/activities")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.category").value("MEAL"));
+
+        mockMvc.perform(get("/api/activities").param("category", "MEAL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].category").value("MEAL"));
+    }
+
+    @Test
     void corsPreflight_allowsFrontendOrigin() throws Exception {
         mockMvc.perform(options("/api/activities")
                         .header("Origin", "http://localhost:5173")

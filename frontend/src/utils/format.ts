@@ -13,6 +13,11 @@ export const CATEGORY_OPTIONS: readonly CategoryMeta[] = [
     badgeClass: 'bg-orange-100 text-orange-800 border-orange-200',
   },
   {
+    value: 'MEAL',
+    label: '餐點',
+    badgeClass: 'bg-amber-100 text-amber-800 border-amber-200',
+  },
+  {
     value: 'BADMINTON',
     label: '羽球',
     badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
@@ -36,10 +41,11 @@ export const CATEGORY_OPTIONS: readonly CategoryMeta[] = [
 
 const CATEGORY_MAP: Record<ActivityCategory, CategoryMeta> = {
   DINING: CATEGORY_OPTIONS[0],
-  BADMINTON: CATEGORY_OPTIONS[1],
-  GROUP_BUY: CATEGORY_OPTIONS[2],
-  DRINKS: CATEGORY_OPTIONS[3],
-  OTHER: CATEGORY_OPTIONS[4],
+  MEAL: CATEGORY_OPTIONS[1],
+  BADMINTON: CATEGORY_OPTIONS[2],
+  GROUP_BUY: CATEGORY_OPTIONS[3],
+  DRINKS: CATEGORY_OPTIONS[4],
+  OTHER: CATEGORY_OPTIONS[5],
 }
 
 export function getCategoryMeta(category: ActivityCategory): CategoryMeta {

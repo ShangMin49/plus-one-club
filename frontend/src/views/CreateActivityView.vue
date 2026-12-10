@@ -15,6 +15,7 @@ import ImageLightbox from '@/components/ImageLightbox.vue'
 import ImageUploader from '@/components/ImageUploader.vue'
 import type { ActivityCategory, ActivityTemplate } from '@/types/api'
 import { CATEGORY_OPTIONS, toIsoUtcString } from '@/utils/format'
+import { buildActivityShareUrl } from '@/utils/share'
 import { saveHostCode } from '@/utils/storage'
 
 const route = useRoute()
@@ -38,6 +39,7 @@ const submitStageText = ref('確認開團')
 const errorMessage = ref<string | null>(null)
 
 const createdActivityId = ref<string | null>(null)
+const createdActivityTitle = ref('')
 const createdHostCode = ref('')
 const uploadWarning = ref<string | null>(null)
 const showHostCodeModal = ref(false)
@@ -46,7 +48,14 @@ const previewLightboxOpen = ref(false)
 const previewLightboxIndex = ref(0)
 
 const isMenuRecommended = computed(
-  () => category.value === 'DRINKS' || category.value === 'GROUP_BUY',
+  () =>
+    category.value === 'MEAL' ||
+    category.value === 'DRINKS' ||
+    category.value === 'GROUP_BUY',
+)
+
+const createdShareUrl = computed(() =>
+  createdActivityId.value ? buildActivityShareUrl(createdActivityId.value) : null,
 )
 
 const templateImageCount = computed(() => selectedTemplate.value?.images.length ?? 0)
@@ -166,6 +175,7 @@ async function handleSubmit(): Promise<void> {
 
     saveHostCode(created.id, created.hostCode)
     createdActivityId.value = created.id
+    createdActivityTitle.value = created.title
     createdHostCode.value = created.hostCode
 
     if (selectedFiles.value.length > 0) {
@@ -470,6 +480,8 @@ onMounted(() => {
       description="以下管理碼僅在建立時顯示一次，未來用於確認名單、管理圖片、移除報名或關閉活動。"
       code-label="一次性團主管理碼（Host Code）"
       :code="createdHostCode"
+      :share-url="createdShareUrl"
+      :share-title="createdActivityTitle"
       :warning-message="uploadWarning"
       confirm-text="前往活動頁"
       @close="handleModalClose"
