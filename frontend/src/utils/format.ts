@@ -10,32 +10,32 @@ export const CATEGORY_OPTIONS: readonly CategoryMeta[] = [
   {
     value: 'DINING',
     label: '聚餐',
-    badgeClass: 'bg-orange-100 text-orange-800 border-orange-200',
+    badgeClass: 'bg-[#F3E6E0] text-[#8E5B4C] border-[#E5CEC3]',
   },
   {
     value: 'MEAL',
     label: '餐點',
-    badgeClass: 'bg-amber-100 text-amber-800 border-amber-200',
+    badgeClass: 'bg-[#F4EEDB] text-[#7E6A3B] border-[#E4D9B8]',
   },
   {
     value: 'BADMINTON',
     label: '羽球',
-    badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+    badgeClass: 'bg-[#E5ECE2] text-[#4E6648] border-[#CDDACA]',
   },
   {
     value: 'GROUP_BUY',
     label: '團購',
-    badgeClass: 'bg-violet-100 text-violet-800 border-violet-200',
+    badgeClass: 'bg-[#E3EAEE] text-[#4B6370] border-[#C9D7DF]',
   },
   {
     value: 'DRINKS',
     label: '飲料',
-    badgeClass: 'bg-sky-100 text-sky-800 border-sky-200',
+    badgeClass: 'bg-[#EDE7DF] text-[#6D5B4B] border-[#DCD1C3]',
   },
   {
     value: 'OTHER',
     label: '其他',
-    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    badgeClass: 'bg-[#EAEAE5] text-[#5D6057] border-[#D7D7CF]',
   },
 ] as const
 

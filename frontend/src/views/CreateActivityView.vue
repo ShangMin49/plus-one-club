@@ -217,36 +217,36 @@ onMounted(() => {
   <div class="max-w-2xl mx-auto space-y-6">
     <div class="flex items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900">發起新活動</h1>
-        <p class="mt-1 text-sm text-slate-600">
+        <h1 class="text-2xl font-bold tracking-tight text-ink">發起新活動</h1>
+        <p class="mt-1 text-sm text-muted">
           填寫活動資訊或套用團購範本即可建立專屬 +1 頁面，建立後將產生一次性團主管理碼。
         </p>
       </div>
       <RouterLink
         to="/"
-        class="text-sm font-medium text-slate-600 hover:text-indigo-600 shrink-0"
+        class="text-sm font-medium text-muted hover:text-sage-hover shrink-0 transition-colors"
       >
         ← 返回大廳
       </RouterLink>
     </div>
 
     <form
-      class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5"
+      class="rounded-3xl border border-warm-border bg-cream p-6 sm:p-7 shadow-xs space-y-5"
       novalidate
       @submit.prevent="handleSubmit"
     >
       <!-- 從團購範本快速帶入 -->
-      <div class="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 space-y-3">
+      <div class="rounded-2xl border border-sage-soft/60 bg-sage-pale/75 p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
           <label
             for="template-selector"
-            class="block text-sm font-semibold text-indigo-950"
+            class="block text-sm font-semibold text-ink"
           >
             ⚡ 從團購範本快速帶入（選填）
           </label>
           <RouterLink
             to="/templates"
-            class="text-xs font-medium text-indigo-600 hover:underline"
+            class="text-xs font-medium text-sage-hover hover:underline"
           >
             瀏覽全部範本 →
           </RouterLink>
@@ -255,7 +255,7 @@ onMounted(() => {
         <select
           id="template-selector"
           v-model="selectedTemplateId"
-          class="w-full rounded-lg border border-indigo-200 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          class="w-full rounded-2xl border border-warm-border bg-cream px-4 py-2.5 text-sm text-ink focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage-soft/50"
           :disabled="submitting"
           @change="handleTemplateSelectChange"
         >
@@ -272,26 +272,26 @@ onMounted(() => {
         <!-- 進行中活動防重複警示橫幅 -->
         <div
           v-if="selectedTemplate?.activeActivityId"
-          class="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-3"
+          class="rounded-2xl border border-wheat-border bg-wheat-bg p-4 space-y-3"
           role="alert"
         >
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <p class="text-sm font-semibold text-amber-900">
+            <p class="text-sm font-semibold text-wheat">
               🔥 此範本目前已有進行中的團購活動！
             </p>
             <RouterLink
               :to="`/activities/${selectedTemplate.activeActivityId}`"
-              class="self-start sm:self-auto rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+              class="self-start sm:self-auto rounded-full bg-moss px-4 py-1.5 text-xs font-semibold text-cream hover:bg-moss-hover transition-colors"
             >
               直接前往 +1
             </RouterLink>
           </div>
-          <label class="flex items-start gap-2 text-xs text-amber-900 cursor-pointer">
+          <label class="flex items-start gap-2 text-xs text-wheat cursor-pointer">
             <input
               id="force-create-checkbox"
               v-model="forceCreate"
               type="checkbox"
-              class="mt-0.5 rounded border-amber-400 text-indigo-600 focus:ring-indigo-500"
+              class="mt-0.5 rounded border-wheat-border accent-sage"
             />
             <span>我了解已有進行中團購，仍要另開新團（例如不同部門或樓層）</span>
           </label>
@@ -302,7 +302,7 @@ onMounted(() => {
           v-if="selectedTemplate && selectedTemplate.images.length > 0"
           class="space-y-2"
         >
-          <p class="text-xs font-medium text-indigo-900">
+          <p class="text-xs font-medium text-ink">
             範本預設菜單圖片（{{ selectedTemplate.images.length }} 張，建立活動時將自動複製）：
           </p>
           <div class="flex items-center gap-2 overflow-x-auto pb-1">
@@ -310,7 +310,7 @@ onMounted(() => {
               v-for="(img, idx) in selectedTemplate.images"
               :key="img.id"
               type="button"
-              class="shrink-0 overflow-hidden rounded-lg border border-indigo-200 bg-white hover:border-indigo-500 cursor-pointer"
+              class="shrink-0 overflow-hidden rounded-xl border border-warm-border bg-cream hover:border-sage cursor-pointer"
               @click="
                 previewLightboxIndex = idx;
                 previewLightboxOpen = true;
@@ -329,9 +329,9 @@ onMounted(() => {
       <div>
         <label
           for="activity-title"
-          class="block text-sm font-medium text-slate-700 mb-1"
+          class="block text-sm font-medium text-ink mb-1.5"
         >
-          活動標題 <span class="text-rose-500">*</span>
+          活動標題 <span class="text-terracotta">*</span>
         </label>
         <input
           id="activity-title"
@@ -339,7 +339,7 @@ onMounted(() => {
           type="text"
           maxlength="100"
           placeholder="例如：週五下午茶：五十嵐飲料團"
-          class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          class="w-full rounded-2xl border border-warm-border bg-oat/50 px-4 py-2.5 text-sm text-ink placeholder:text-subtle focus:bg-cream focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage-soft/50 transition-colors"
           :disabled="submitting"
         />
       </div>
@@ -348,14 +348,14 @@ onMounted(() => {
         <div>
           <label
             for="activity-category"
-            class="block text-sm font-medium text-slate-700 mb-1"
+            class="block text-sm font-medium text-ink mb-1.5"
           >
-            活動分類 <span class="text-rose-500">*</span>
+            活動分類 <span class="text-terracotta">*</span>
           </label>
           <select
             id="activity-category"
             v-model="category"
-            class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            class="w-full rounded-2xl border border-warm-border bg-oat/50 px-4 py-2.5 text-sm text-ink focus:bg-cream focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage-soft/50 transition-colors"
             :disabled="submitting"
           >
             <option
@@ -371,9 +371,9 @@ onMounted(() => {
         <div>
           <label
             for="activity-host"
-            class="block text-sm font-medium text-slate-700 mb-1"
+            class="block text-sm font-medium text-ink mb-1.5"
           >
-            團主暱稱 <span class="text-rose-500">*</span>
+            團主暱稱 <span class="text-terracotta">*</span>
           </label>
           <input
             id="activity-host"
@@ -381,7 +381,7 @@ onMounted(() => {
             type="text"
             maxlength="50"
             placeholder="例如：小明"
-            class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            class="w-full rounded-2xl border border-warm-border bg-oat/50 px-4 py-2.5 text-sm text-ink placeholder:text-subtle focus:bg-cream focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage-soft/50 transition-colors"
             :disabled="submitting"
           />
         </div>
@@ -390,7 +390,7 @@ onMounted(() => {
       <div>
         <label
           for="activity-description"
-          class="block text-sm font-medium text-slate-700 mb-1"
+          class="block text-sm font-medium text-ink mb-1.5"
         >
           活動說明（選填）
         </label>
@@ -400,7 +400,7 @@ onMounted(() => {
           rows="4"
           maxlength="1000"
           placeholder="可填寫地點、費用、匯款帳號或點餐注意事項..."
-          class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          class="w-full rounded-2xl border border-warm-border bg-oat/50 px-4 py-2.5 text-sm text-ink placeholder:text-subtle focus:bg-cream focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage-soft/50 transition-colors"
           :disabled="submitting"
         />
       </div>
@@ -409,7 +409,7 @@ onMounted(() => {
         <div>
           <label
             for="activity-capacity"
-            class="block text-sm font-medium text-slate-700 mb-1"
+            class="block text-sm font-medium text-ink mb-1.5"
           >
             名額 / 份數上限（選填）
           </label>
@@ -419,7 +419,7 @@ onMounted(() => {
             type="number"
             min="1"
             placeholder="留空代表無上限"
-            class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            class="w-full rounded-2xl border border-warm-border bg-oat/50 px-4 py-2.5 text-sm text-ink placeholder:text-subtle focus:bg-cream focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage-soft/50 transition-colors"
             :disabled="submitting"
           />
         </div>
@@ -427,7 +427,7 @@ onMounted(() => {
         <div>
           <label
             for="activity-deadline"
-            class="block text-sm font-medium text-slate-700 mb-1"
+            class="block text-sm font-medium text-ink mb-1.5"
           >
             報名截止時間（選填）
           </label>
@@ -435,7 +435,7 @@ onMounted(() => {
             id="activity-deadline"
             v-model="deadlineInput"
             type="datetime-local"
-            class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            class="w-full rounded-2xl border border-warm-border bg-oat/50 px-4 py-2.5 text-sm text-ink focus:bg-cream focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage-soft/50 transition-colors"
             :disabled="submitting"
           />
         </div>
@@ -451,7 +451,7 @@ onMounted(() => {
 
       <p
         v-if="errorMessage"
-        class="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700"
+        class="rounded-2xl border border-terracotta-border bg-terracotta-bg px-4 py-2.5 text-sm text-terracotta"
         role="alert"
       >
         {{ errorMessage }}
@@ -460,13 +460,13 @@ onMounted(() => {
       <div class="flex items-center justify-end gap-3 pt-2">
         <RouterLink
           to="/"
-          class="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+          class="rounded-full border border-warm-border bg-cream px-5 py-2.5 text-sm font-medium text-muted hover:bg-sage-mist/50 transition-colors"
         >
           取消
         </RouterLink>
         <button
           type="submit"
-          class="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          class="rounded-full bg-sage px-6 py-2.5 text-sm font-semibold text-cream shadow-xs hover:bg-sage-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
           :disabled="submitting"
         >
           {{ submitting ? submitStageText : '確認開團' }}
